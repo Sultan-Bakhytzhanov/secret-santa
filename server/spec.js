@@ -2,6 +2,7 @@
 // Старые адреса с другим ответом (GET группы, чаты recipient/santa, GET уведомлений)
 // отвечают здесь только с заголовком X-Api-Version: 4. Остальное работает всегда.
 import { db } from './db.js'
+import { chatChanged, notificationsChanged } from './events.js'
 import {
   bad,
   isV4,
@@ -527,6 +528,7 @@ export function registerSpecRoutes(app, { removeMember }) {
             link,
           )
       }
+      chatChanged(g.id, thread === 'group' ? null : giver, 'new')
       return info.lastInsertRowid
     })()
     const m = db.prepare(selectMessages('id = @id')).get({ gid: g.id, id })
@@ -561,6 +563,7 @@ export function registerSpecRoutes(app, { removeMember }) {
       const mark = db.prepare('update notifications set seen = 1 where user_id = ? and id = ?')
       db.transaction(() => ids.forEach((id) => mark.run(req.user.id, id)))()
     } else if (ids === undefined) db.prepare('update notifications set seen = 1 where user_id = ?').run(req.user.id)
+    notificationsChanged(req.user.id)
     res.json({ ok: true, unread: unreadCount(req.user.id) })
   })
 }

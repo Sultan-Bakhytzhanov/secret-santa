@@ -1,6 +1,7 @@
 // Общие помощники сервера: ошибки, пользователь, группа, жеребьёвка, уведомления
 import crypto from 'node:crypto'
 import { db } from './db.js'
+import { groupChanged, notificationsChanged } from './events.js'
 
 // ---------- ошибки в формате спецификации: { error, code, field?, details? } ----------
 const CODES = {
@@ -217,6 +218,7 @@ export function notify(uid, gid, body, kind = 'info', link = '') {
     kind,
     link || (gid ? '/g/' + gid : ''),
   )
+  notificationsChanged(uid)
 }
 
 // ---------- жеребьёвка ----------
@@ -266,6 +268,7 @@ export function clearDraw(gid) {
   db.prepare("delete from chat_reads where group_id = ? and thread in ('recipient','santa')").run(gid)
   db.prepare('delete from assignments where group_id = ?').run(gid)
   db.prepare('update memberships set purchased = 0, received = 0, reveal_consent = 0 where group_id = ?').run(gid)
+  groupChanged(gid)
 }
 
 // Записать пары. Вызывать внутри db.transaction. Повторный вызов не создаёт вторую жеребьёвку

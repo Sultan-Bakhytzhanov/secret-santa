@@ -55,7 +55,12 @@ export type GroupFull = Group & {
 
 export const token = {
   get: () => localStorage.getItem('santa_token'),
-  set: (t: string | null) => (t ? localStorage.setItem('santa_token', t) : localStorage.removeItem('santa_token')),
+  set: (t: string | null) => {
+    if (t) localStorage.setItem('santa_token', t)
+    else localStorage.removeItem('santa_token')
+    // Поток событий переподключается под новым пользователем (или закрывается при выходе)
+    window.dispatchEvent(new Event('santa-token'))
+  },
 }
 
 export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {

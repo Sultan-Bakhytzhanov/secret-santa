@@ -8,6 +8,7 @@ import { CATEGORIES } from '../data'
 import { useUser } from '../App'
 import Countdown from '../components/Countdown'
 import DrawReveal from '../components/DrawReveal'
+import { poll, useServerEvents } from '../live'
 
 export function Tags({ likes, dislikes }: { likes: string[]; dislikes: string[] }) {
   useLanguage()
@@ -66,9 +67,12 @@ export default function Group() {
   )
   useEffect(() => {
     load()
-    const t = setInterval(load, 10000)
-    return () => clearInterval(t)
+    return poll(load, 10000)
   }, [load])
+  // Жеребьёвка, статусы подарков, новые участники — сразу, без ожидания опроса
+  useServerEvents((e) => {
+    if (e.type === 'group' && e.groupId === Number(id)) void load()
+  })
   // Анимацию показываем каждому участнику один раз, при первом открытии группы после жеребьёвки
   useEffect(() => {
     if (g?.recipient && !localStorage.getItem(seenKey)) setReveal(true)

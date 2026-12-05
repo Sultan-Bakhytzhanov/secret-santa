@@ -6,6 +6,7 @@ import { api, type Group } from '../api'
 import { TabBar, Icon, ICONS } from '../components/ui'
 import { autoGrow, sendsOnEnter } from '../components/composer'
 import { dustAway, restore } from '../components/dust'
+import { poll, useServerEvents } from '../live'
 type Reaction = { emoji: string; count: number; mine: boolean }
 type Message = { id: number; body: string; createdAt: string; mine: boolean; name: string; reactions?: Reaction[] }
 const REACTIONS = ['👍', '❤️', '😂', '😮', '🎁', '🎄']
@@ -32,6 +33,7 @@ export default function Chats() {
   const [busy, B] = useState(false)
   const [previews, P] = useState<Record<string, Message>>({})
   const [menu, Q] = useState<number | null>(null)
+  const previewRefresh = useRef<() => void>(() => {})
   const scroll = useRef<HTMLElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const nearBottom = useRef(true)
@@ -48,11 +50,26 @@ export default function Chats() {
   const g = groups.find((x) => x.id === active)
   const path = `/groups/${active}/chats/${kind}`
   currentPath.current = path
+  // Сообщения, которые сейчас рассыпаются: пока идёт анимация, список не перерисовываем
+  const dusting = useRef(new Set<number>())
+  const shown = useRef<Message[]>([])
+  shown.current = messages
   async function load(p = path) {
     const n = ++request.current
     try {
       const ms = await api<Message[]>(p)
-      if (currentPath.current === p && n === request.current) M(ms)
+      if (currentPath.current !== p || n !== request.current || dusting.current.size) return
+      // Сообщение удалил кто-то другой: оно тоже рассыпается, а не пропадает
+      const gone = shown.current.filter((x) => !ms.some((y) => y.id === x.id))
+      const els = gone
+        .map((x) => document.querySelector<HTMLElement>(`[data-mid="${x.id}"]`))
+        .filter((el): el is HTMLElement => !!el)
+      if (els.length && gone.length < 5) {
+        gone.forEach((x) => dusting.current.add(x.id))
+        await Promise.all(els.map(dustAway))
+        gone.forEach((x) => dusting.current.delete(x.id))
+      }
+      if (currentPath.current === p) M(ms)
     } catch (e) {
       if (currentPath.current === p && n === request.current) E((e as Error).message)
     }
@@ -67,10 +84,10 @@ export default function Chats() {
       if (live) void load(path)
     }
     refresh()
-    const t = setInterval(refresh, 3000)
+    const stop = poll(refresh, 3000)
     return () => {
       live = false
-      clearInterval(t)
+      stop()
       request.current++
     }
   }, [path])
@@ -130,13 +147,27 @@ export default function Chats() {
         P(next)
       }
     }
+    previewRefresh.current = () => void refresh()
     void refresh()
-    const t = setInterval(refresh, 10000)
+    const stop = poll(refresh, 10000)
     return () => {
       live = false
-      clearInterval(t)
+      stop()
+      previewRefresh.current = () => {}
     }
   }, [active, kind, g?.status])
+  // Мгновенные обновления: новое сообщение, удаление, реакция, смена статуса группы
+  useServerEvents((e) => {
+    if (e.type === 'message' && e.groupId === active) {
+      const thread = e.thread === 'group' ? 'general' : e.thread
+      if (kind === thread) void load(path)
+      else if (!kind) previewRefresh.current()
+    }
+    if (e.type === 'group')
+      api<Group[]>('/groups')
+        .then(G)
+        .catch(() => {})
+  })
   useEffect(() => {
     Q(null)
   }, [path])
@@ -145,7 +176,8 @@ export default function Chats() {
     Q(null)
     const el = document.querySelector<HTMLElement>(`[data-mid="${m.id}"]`)
     // Анимация и запрос идут параллельно, список обновляем, когда пыль осела
-    const dust = el ? dustAway(el) : Promise.resolve()
+    dusting.current.add(m.id)
+    const dust = (el ? dustAway(el) : Promise.resolve()).finally(() => dusting.current.delete(m.id))
     try {
       await api(m.mine ? `${path}/${m.id}` : `/groups/${g?.id}/messages/${m.id}`, 'DELETE')
       await dust

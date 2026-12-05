@@ -37,6 +37,7 @@ import { startScheduler } from './scheduler.js'
 import { askElf, validHistory } from './elf.js'
 import { insertDemo } from './demo.js'
 import { forwardSupport } from './telegram.js'
+import { subscribe, chatChanged, groupChanged, notificationsChanged, issueTicket, redeemTicket } from './events.js'
 
 const app = express()
 app.use(express.json({ limit: '256kb' }))
@@ -46,6 +47,29 @@ app.use(express.json({ limit: '256kb' }))
 const legacyOnly = (req, res, next) => (isV4(req) ? next('route') : next())
 // Тред group есть только в спецификации, старый фронт пользуется general
 const legacyChatOnly = (req, res, next) => (isV4(req) || req.params.kind === 'group' ? next('route') : next())
+
+// ---------- поток событий (SSE) ----------
+app.post('/api/events/ticket', auth, (req, res) => res.json({ ticket: issueTicket(req.user.id) }))
+app.get('/api/events', (req, res) => {
+  const { ticket, token } = req.query || {}
+  const uid =
+    (typeof ticket === 'string' && redeemTicket(ticket)) ||
+    (typeof token === 'string' && db.prepare('select user_id from sessions where token = ?').get(token)?.user_id) ||
+    null
+  if (!uid) return bad(res, 'Нужно войти', 401)
+  subscribe(uid, req, res)
+})
+
+// Любое успешное изменение группы (жеребьёвка, статусы, участники, настройки) — событие group участникам.
+// Чаты шлют свои события message сами
+app.use((req, res, next) => {
+  const m = req.method !== 'GET' && req.path.match(/^\/api\/groups\/(\d+)(\/[^/]+)?/)
+  if (m && !['/chats', '/messages'].includes(m[2]))
+    res.on('finish', () => {
+      if (res.statusCode < 400) groupChanged(Number(m[1]))
+    })
+  next()
+})
 
 app.get('/api/health', (req, res) =>
   res.json({
@@ -251,6 +275,7 @@ app.post('/api/groups/join', auth, (req, res) => {
   if (g.status !== 'open') return bad(res, 'В этой группе жеребьёвка уже прошла', 409)
   db.prepare('insert into memberships (group_id, user_id) values (?,?)').run(g.id, req.user.id)
   notify(g.organizer_id, g.id, `${req.user.name} вступил(а) в «${g.name}»`, 'member_joined')
+  groupChanged(g.id)
   res.json({ id: g.id })
 })
 
@@ -368,6 +393,7 @@ function removeMember(g, u) {
   db.prepare('delete from exclusion_sets where group_id = ? and user_id = ?').run(g.id, u)
   db.prepare('insert or ignore into removed_members values (?,?)').run(g.id, u)
   notify(u, null, `Организатор исключил вас из группы «${g.name}»`, 'removed', '/')
+  groupChanged(g.id, [u])
 }
 
 // Старый способ отметить «куплен». В спецификации POST /status
@@ -476,6 +502,7 @@ app.post('/api/groups/:id/chats/:kind', auth, legacyChatOnly, groupAccess, legac
       if (!prev) notify(req.other, req.group.id, 'Новое личное сообщение', 'new_message')
     }
   })()
+  chatChanged(req.group.id, req.giver, 'new')
   res.json({ ok: true })
 })
 // Поставить или снять реакцию (повторное нажатие снимает). Сообщение должно быть из этого же чата
@@ -492,6 +519,7 @@ app.post('/api/groups/:id/chats/:kind/:mid/reactions', auth, groupAccess, legacy
     .prepare('delete from message_reactions where message_id = ? and user_id = ? and emoji = ?')
     .run(...key).changes
   if (!had) db.prepare('insert into message_reactions (message_id, user_id, emoji) values (?,?,?)').run(...key)
+  chatChanged(req.group.id, req.giver, 'reaction')
   res.json({ reactions: reactionsFor([mid], req.user.id)[mid] || [] })
 })
 
@@ -507,13 +535,14 @@ app.delete('/api/groups/:id/chats/:kind/:mid', auth, groupAccess, legacyChat, (r
           .prepare('delete from messages where id = ? and group_id = ? and giver_id = ? and direction = ?')
           .run(mid, req.group.id, req.giver, req.giver === req.user.id ? 'to_receiver' : 'to_santa')
   if (!r.changes) return bad(res, 'Сообщение не найдено', 404)
+  chatChanged(req.group.id, req.giver, 'deleted')
   res.json({ ok: true })
 })
 app.delete('/api/groups/:id/messages/:mid', auth, groupAccess, organizer, (req, res) => {
-  db.prepare('delete from messages where id = ? and group_id = ? and giver_id is null').run(
-    Number(req.params.mid),
-    req.group.id,
-  )
+  const r = db
+    .prepare('delete from messages where id = ? and group_id = ? and giver_id is null')
+    .run(Number(req.params.mid), req.group.id)
+  if (r.changes) chatChanged(req.group.id, null, 'deleted')
   res.json({ ok: true })
 })
 
@@ -533,6 +562,7 @@ app.patch('/api/notifications/:nid', auth, (req, res) => {
     .prepare('update notifications set seen = 1 where id = ? and user_id = ?')
     .run(Number(req.params.nid), req.user.id)
   if (!r.changes) return bad(res, 'Уведомление не найдено', 404)
+  notificationsChanged(req.user.id)
   res.json({ ok: true })
 })
 app.delete('/api/notifications/:nid', auth, (req, res) => {
@@ -540,6 +570,7 @@ app.delete('/api/notifications/:nid', auth, (req, res) => {
     .prepare('delete from notifications where id = ? and user_id = ?')
     .run(Number(req.params.nid), req.user.id)
   if (!r.changes) return bad(res, 'Уведомление не найдено', 404)
+  notificationsChanged(req.user.id)
   res.json({ ok: true })
 })
 

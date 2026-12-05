@@ -4,6 +4,7 @@ import { useEffect, useState, useRef } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../api'
 import { Header, Icon, ICONS } from '../components/ui'
+import { poll, useServerEvents } from '../live'
 type Notice = { id: number; groupId: number | null; body: string; seen: number; createdAt: string }
 type Ticket = { id: number; body: string; createdAt: string }
 export function Notifications() {
@@ -30,12 +31,15 @@ export function Notifications() {
   }
   useEffect(() => {
     void load()
-    const t = setInterval(load, 10000)
+    const stop = poll(load, 10000)
     return () => {
-      clearInterval(t)
+      stop()
       seq.current++
     }
   }, [])
+  useServerEvents((e) => {
+    if (e.type === 'notification') void load()
+  })
   async function act(path: string, method: string) {
     B(true)
     E('')

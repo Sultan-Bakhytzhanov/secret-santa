@@ -5,6 +5,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { api, fmtDate, fmtMoney, type Group } from '../api'
 import { GiftoLogo } from '../components/GiftoIntro'
 import { Icon, ICONS, Knit, TabBar } from '../components/ui'
+import { poll, useServerEvents } from '../live'
 
 function daysToNewYear() {
   const now = new Date()
@@ -40,15 +41,21 @@ export default function Home() {
         .then((n) => setUnread(n.some((x) => !x.seen)))
         .catch(() => {})
     load()
-    const t = setInterval(load, 10000)
-    return () => clearInterval(t)
+    return poll(load, 10000)
   }, [])
 
-  useEffect(() => {
+  const loadGroups = () =>
     api<Group[]>('/groups')
       .then(setGroups)
       .catch((e) => setErr(e.message))
+  useEffect(() => {
+    void loadGroups()
   }, [])
+  // Колокольчик и список групп обновляются сразу по событиям сервера
+  useServerEvents((e) => {
+    if (e.type === 'notification') setUnread(e.unread > 0)
+    if (e.type === 'group') void loadGroups()
+  })
 
   async function create(e: FormEvent) {
     e.preventDefault()

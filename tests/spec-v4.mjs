@@ -276,6 +276,62 @@ try {
   assert.equal((await call('GET', `/groups/${g.id}`, erlan.token)).status, 404)
   step('redraw: убрать участника, пары и статусы сброшены, общий чат остался')
 
+  // ---------- поток событий /events ----------
+  assert.equal((await fetch(base + '/events')).status, 401)
+  assert.equal((await fetch(base + '/events?ticket=nope')).status, 401)
+  const { ticket } = ok(await call('POST', '/events/ticket', aigerim.token))
+  const ctrl = new AbortController()
+  const stream = await fetch(base + '/events?ticket=' + ticket, { signal: ctrl.signal })
+  assert.equal(stream.status, 200)
+  assert.match(stream.headers.get('content-type'), /text\/event-stream/)
+  assert.equal(stream.headers.get('x-accel-buffering'), 'no')
+  assert.equal((await fetch(base + '/events?ticket=' + ticket)).status, 401, 'билет одноразовый')
+  const reader = stream.body.getReader()
+  let buf = ''
+  const events = []
+  ;(async () => {
+    try {
+      for (;;) {
+        const { value, done } = await reader.read()
+        if (done) break
+        buf += new TextDecoder().decode(value)
+        let i
+        while ((i = buf.indexOf('\n\n')) >= 0) {
+          const chunk = buf.slice(0, i)
+          buf = buf.slice(i + 2)
+          const data = chunk.split('\n').find((l) => l.startsWith('data: '))
+          if (data) events.push(JSON.parse(data.slice(6)))
+        }
+      }
+    } catch {}
+  })()
+  const waitEvent = async (pred, what) => {
+    for (let i = 0; i < 40; i++) {
+      const e = events.find(pred)
+      if (e) return e
+      await new Promise((r) => setTimeout(r, 50))
+    }
+    throw new Error('нет события: ' + what)
+  }
+  await new Promise((r) => setTimeout(r, 1100)) // лимит 1 сообщение в секунду
+  ok(await call('POST', `/groups/${g.id}/chats/group`, timur.token, { text: 'Всем привет ещё раз' }), 201)
+  let ev = await waitEvent((e) => e.type === 'message' && e.thread === 'group', 'общий чат')
+  assert.deepEqual(ev, { type: 'message', groupId: g.id, thread: 'group', change: 'new' })
+  let santa2 = null
+  for (const u of [timur, marat, dana])
+    if (ok(await call('GET', `/groups/${g.id}`, u.token)).recipient?.name === 'Айгерим') santa2 = u
+  assert(santa2, 'у Айгерим есть Санта')
+  ok(await call('POST', `/groups/${g.id}/chats/recipient`, santa2.token, { text: 'Тсс' }), 201)
+  ev = await waitEvent((e) => e.type === 'message' && e.thread === 'santa', 'чат с Сантой')
+  assert.deepEqual(Object.keys(ev).sort(), ['change', 'groupId', 'thread', 'type'], 'в событии нет id и имён')
+  ok(await call('POST', '/notifications/read', aigerim.token, {}))
+  ev = await waitEvent((e) => e.type === 'notification' && e.unread === 0, 'уведомления прочитаны')
+  ok(await call('POST', `/groups/${g.id}/status`, aigerim.token, { purchased: true }))
+  ev = await waitEvent((e) => e.type === 'group', 'статус подарка')
+  assert.deepEqual(ev, { type: 'group', groupId: g.id, status: 'drawn' })
+  ctrl.abort()
+  step('events: билет, 401, message с thread получателя без id, notification, group')
+
   // ---------- раскрытие ----------
   assert.equal((await call('POST', `/groups/${g.id}/reveal`, timur.token)).status, 409) // день не настал
   assert.equal((await call('GET', `/groups/${g.id}/reveal`, aigerim.token)).status, 409)
