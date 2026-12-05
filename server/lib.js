@@ -314,3 +314,21 @@ export function exclusionSetsOf(gid) {
   }
   return out
 }
+
+// ---------- реакции на сообщения ----------
+export const REACTIONS = ['👍', '❤️', '😂', '😮', '🎁', '🎄']
+
+// { [messageId]: [{ emoji, count, mine }] } в порядке REACTIONS. Без user_id: в чатах пары это раскрыло бы, кто есть кто
+export function reactionsFor(ids, uid) {
+  const out = {}
+  if (!ids.length) return out
+  const rows = db
+    .prepare(
+      `select message_id, emoji, count(*) as n, max(user_id = ?) as mine from message_reactions
+       where message_id in (${ids.map(() => '?').join(',')}) group by message_id, emoji`,
+    )
+    .all(uid, ...ids)
+  for (const r of rows) (out[r.message_id] ||= []).push({ emoji: r.emoji, count: r.n, mine: !!r.mine })
+  for (const k in out) out[k].sort((a, b) => REACTIONS.indexOf(a.emoji) - REACTIONS.indexOf(b.emoji))
+  return out
+}

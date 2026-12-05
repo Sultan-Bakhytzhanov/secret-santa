@@ -5,7 +5,10 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { api, type Group } from '../api'
 import { TabBar, Icon, ICONS } from '../components/ui'
 import { autoGrow, sendsOnEnter } from '../components/composer'
-type Message = { id: number; body: string; createdAt: string; mine: boolean; name: string }
+import { dustAway, restore } from '../components/dust'
+type Reaction = { emoji: string; count: number; mine: boolean }
+type Message = { id: number; body: string; createdAt: string; mine: boolean; name: string; reactions?: Reaction[] }
+const REACTIONS = ['👍', '❤️', '😂', '😮', '🎁', '🎄']
 // SQLite datetime('now') is UTC; display dates and times in the viewer's local zone.
 const stamp = (s: string) => new Date(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(s) ? s.replace(' ', 'T') + 'Z' : s)
 const day = (s: string) => stamp(s).toLocaleDateString(locale(), { year: 'numeric', month: 'numeric', day: 'numeric' })
@@ -140,9 +143,27 @@ export default function Chats() {
   async function remove(m: Message) {
     if (!confirm(translate('Удалить сообщение для всех участников этого диалога?'))) return
     Q(null)
+    const el = document.querySelector<HTMLElement>(`[data-mid="${m.id}"]`)
+    // Анимация и запрос идут параллельно, список обновляем, когда пыль осела
+    const dust = el ? dustAway(el) : Promise.resolve()
     try {
       await api(m.mine ? `${path}/${m.id}` : `/groups/${g?.id}/messages/${m.id}`, 'DELETE')
-      if (currentPath.current === path) await load()
+      await dust
+      if (currentPath.current === path) {
+        M((ms) => ms.filter((x) => x.id !== m.id))
+        await load()
+      }
+    } catch (e) {
+      await dust
+      restore(el)
+      if (currentPath.current === path) E((e as Error).message)
+    }
+  }
+  async function react(m: Message, emoji: string) {
+    Q(null)
+    try {
+      const r = await api<{ reactions: Reaction[] }>(`${path}/${m.id}/reactions`, 'POST', { emoji })
+      if (currentPath.current === path) M((ms) => ms.map((x) => (x.id === m.id ? { ...x, reactions: r.reactions } : x)))
     } catch (e) {
       if (currentPath.current === path) E((e as Error).message)
     }
@@ -257,25 +278,22 @@ export default function Chats() {
                       'message chat-bubble ' +
                       (m.mine ? 'mine' : '') +
                       (!newDay && prev.mine === m.mine && prev.name === m.name ? ' consecutive' : '') +
-                      (canAct(m) ? ' actionable' : '') +
+                      ' actionable' +
                       (menu === m.id ? ' selected' : '')
                     }
                     // Действия открываются нажатием на само сообщение, без отдельной строки с ···
-                    {...(canAct(m)
-                      ? {
-                          role: 'button',
-                          tabIndex: 0,
-                          'aria-label': translate('Действия с сообщением'),
-                          'aria-expanded': menu === m.id,
-                          onClick: () => Q(menu === m.id ? null : m.id),
-                          onKeyDown: (e: KeyboardEvent) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault()
-                              Q(menu === m.id ? null : m.id)
-                            }
-                          },
-                        }
-                      : {})}
+                    data-mid={m.id}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={translate('Действия с сообщением')}
+                    aria-expanded={menu === m.id}
+                    onClick={() => Q(menu === m.id ? null : m.id)}
+                    onKeyDown={(e: KeyboardEvent) => {
+                      if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                        e.preventDefault()
+                        Q(menu === m.id ? null : m.id)
+                      }
+                    }}
                   >
                     {kind === 'general' && !m.mine && (newDay || prev.mine || prev.name !== m.name) && (
                       <strong className="chat-sender">{m.name}</strong>
@@ -290,13 +308,47 @@ export default function Chats() {
                         </span>
                       )}
                     </span>
+                    {!!m.reactions?.length && (
+                      <span className="reaction-row">
+                        {m.reactions.map((r) => (
+                          <button
+                            key={r.emoji}
+                            type="button"
+                            className={'reaction-chip' + (r.mine ? ' mine' : '')}
+                            aria-pressed={r.mine}
+                            aria-label={r.emoji + ' ' + r.count}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              void react(m, r.emoji)
+                            }}
+                          >
+                            {r.emoji}
+                            {r.count > 1 && <span>{r.count}</span>}
+                          </button>
+                        ))}
+                      </span>
+                    )}
                   </div>
                   {menu === m.id && (
                     <div className={'message-actions' + (m.mine ? ' mine' : '')}>
-                      <button className="message-remove" onClick={() => remove(m)}>
-                        <Icon d={ICONS.trash} size={15} />
-                        {translate('Удалить')}
-                      </button>
+                      <span className="reaction-picker" role="group" aria-label={translate('Реакции')}>
+                        {REACTIONS.map((emoji) => (
+                          <button
+                            key={emoji}
+                            type="button"
+                            aria-pressed={!!m.reactions?.find((r) => r.emoji === emoji && r.mine)}
+                            onClick={() => void react(m, emoji)}
+                          >
+                            {emoji}
+                          </button>
+                        ))}
+                      </span>
+                      {canAct(m) && (
+                        <button className="message-remove" onClick={() => remove(m)}>
+                          <Icon d={ICONS.trash} size={15} />
+                          {translate('Удалить')}
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>

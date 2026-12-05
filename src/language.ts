@@ -310,6 +310,7 @@ const dictionary: Record<string, [string, string]> = {
   Аватарка: ['Аватар', 'Avatar'],
   Аватарки: ['Аватарлар', 'Avatars'],
   'Изменить аватарку': ['Аватарды өзгерту', 'Change avatar'],
+  Реакции: ['Реакциялар', 'Reactions'],
   'Обработка…': ['Өңделуде…', 'Processing…'],
   'Загрузить своё фото': ['Өз суретіңізді жүктеу', 'Upload your photo'],
   'ЛИЧНЫЕ ДАННЫЕ': ['ЖЕКЕ ДЕРЕКТЕР', 'PERSONAL DETAILS'],

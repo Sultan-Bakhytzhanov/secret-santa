@@ -3844,3 +3844,68 @@ html {
 .gifto-shell[data-theme='light'] .chat-messages .message.chat-bubble:not(.mine) {
   border: 1px solid #d8ccb6;
 }
+
+/* Реакции: выбор под сообщением по нажатию и счётчики внутри пузыря */
+.gifto-shell .chat-messages .message-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.reaction-picker {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px 4px;
+  border-radius: 20px;
+  background: #f6efe2;
+}
+.reaction-picker button {
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+.reaction-picker button:hover,
+.reaction-picker button[aria-pressed='true'] {
+  background: #e7dcc6;
+}
+.reaction-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  clear: both;
+  padding-top: 5px;
+}
+.reaction-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 24px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: rgba(38, 53, 43, 0.08);
+  color: inherit;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.reaction-chip span {
+  font-size: 12px;
+  font-weight: 600;
+}
+.reaction-chip.mine {
+  border-color: #a5252b;
+  background: rgba(165, 37, 43, 0.1);
+}
+.chat-bubble.mine .reaction-chip {
+  background: rgba(251, 245, 233, 0.16);
+}
+.chat-bubble.mine .reaction-chip.mine {
+  border-color: #e3b23c;
+  background: rgba(227, 178, 60, 0.22);
+}

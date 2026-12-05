@@ -29,6 +29,8 @@ import {
   applyDraw,
   clearDraw,
   almatyNow,
+  REACTIONS,
+  reactionsFor,
 } from './lib.js'
 import { registerSpecRoutes } from './spec.js'
 import { startScheduler } from './scheduler.js'
@@ -423,6 +425,10 @@ app.get('/api/groups/:id/chats/:kind', auth, legacyChatOnly, groupAccess, legacy
     )
     .all(req.group.id, req.giver)
     .reverse()
+  const reactions = reactionsFor(
+    rows.map((m) => m.id),
+    req.user.id,
+  )
   res.json(
     rows.map((m) => {
       const mine = req.giver === null ? m.sender_id === req.user.id : (m.direction === 'to_receiver') === iAmGiver
@@ -430,6 +436,7 @@ app.get('/api/groups/:id/chats/:kind', auth, legacyChatOnly, groupAccess, legacy
         id: m.id,
         body: m.body,
         createdAt: m.created_at,
+        reactions: reactions[m.id] || [],
         mine,
         name:
           req.giver === null
@@ -470,6 +477,23 @@ app.post('/api/groups/:id/chats/:kind', auth, legacyChatOnly, groupAccess, legac
   })()
   res.json({ ok: true })
 })
+// Поставить или снять реакцию (повторное нажатие снимает). Сообщение должно быть из этого же чата
+app.post('/api/groups/:id/chats/:kind/:mid/reactions', auth, groupAccess, legacyChat, (req, res) => {
+  const emoji = req.body?.emoji
+  if (!REACTIONS.includes(emoji)) return bad(res, 'Такой реакции нет', 400, { field: 'emoji' })
+  const mid = Number(req.params.mid)
+  const msg = db
+    .prepare('select id from messages where id = ? and group_id = ? and giver_id is ?')
+    .get(mid, req.group.id, req.giver)
+  if (!msg) return bad(res, 'Сообщение не найдено', 404)
+  const key = [mid, req.user.id, emoji]
+  const had = db
+    .prepare('delete from message_reactions where message_id = ? and user_id = ? and emoji = ?')
+    .run(...key).changes
+  if (!had) db.prepare('insert into message_reactions (message_id, user_id, emoji) values (?,?,?)').run(...key)
+  res.json({ reactions: reactionsFor([mid], req.user.id)[mid] || [] })
+})
+
 // Удалить своё сообщение. В чате пары отправитель не хранится, своё = своё направление
 app.delete('/api/groups/:id/chats/:kind/:mid', auth, groupAccess, legacyChat, (req, res) => {
   const mid = Number(req.params.mid)

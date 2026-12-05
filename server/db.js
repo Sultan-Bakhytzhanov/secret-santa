@@ -173,6 +173,14 @@ create table if not exists chat_reads (
   last_id  integer not null default 0,
   primary key (user_id, group_id, thread)
 );
+-- реакции на сообщения. Кто поставил, наружу не отдаём: только эмодзи, счётчик и mine
+create table if not exists message_reactions (
+  message_id integer not null references messages(id) on delete cascade,
+  user_id    integer not null references users(id) on delete cascade,
+  emoji      text not null,
+  created_at text not null default (datetime('now')),
+  primary key (message_id, user_id, emoji)
+);
 -- что планировщик уже сделал, чтобы не повторять после перезапуска
 create table if not exists scheduler_log (key text primary key, done_at text not null default (datetime('now')));
 `)

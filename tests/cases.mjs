@@ -82,6 +82,35 @@ assert.equal(call('get', p, receiver).data.receivedCount, 1)
 assert.equal(call('patch', p + '/exchange', giver, { revealConsent: false }).status, 200)
 assert.equal(call('get', p, receiver).data.santa, null)
 console.log('PASS: exchange date gate, consent, progress, outsider denial')
+// Реакции: переключение, счётчик и mine без user_id, границы чатов, каскад при удалении сообщения
+assert.equal(call('post', p + '/chats/general', T[1], { body: 'react me' }).status, 200)
+const rmid = call('get', p + '/chats/general', T[1]).data.at(-1).id
+const react = (tok, kind, id, emoji) => call('post', p + '/chats/' + kind + '/' + id + '/reactions', tok, { emoji })
+assert.equal(react(T[2], 'general', rmid, '🔥').status, 400)
+assert.equal(react(T[15], 'general', rmid, '👍').status, 404)
+assert.deepEqual(react(T[2], 'general', rmid, '👍').data.reactions, [{ emoji: '👍', count: 1, mine: true }])
+react(T[3], 'general', rmid, '👍')
+react(T[3], 'general', rmid, '❤️')
+const seen = call('get', p + '/chats/general', T[1]).data.at(-1).reactions
+assert.deepEqual(seen, [
+  { emoji: '👍', count: 2, mine: false },
+  { emoji: '❤️', count: 1, mine: false },
+])
+assert.deepEqual(react(T[2], 'general', rmid, '👍').data.reactions, [
+  { emoji: '👍', count: 1, mine: false },
+  { emoji: '❤️', count: 1, mine: false },
+])
+assert.equal(call('post', p + '/chats/santa', receiver, { body: 'спасибо, Санта' }).status, 200)
+const pmid = call('get', p + '/chats/santa', receiver).data.at(-1).id
+assert.equal(react(giver, 'general', pmid, '🎁').status, 404)
+assert.equal(react(T[15], 'recipient', pmid, '🎁').status, 404)
+assert.equal(react(giver, 'recipient', pmid, '🎁').status, 200)
+const pr = call('get', p + '/chats/santa', receiver).data.at(-1).reactions
+assert.deepEqual(pr, [{ emoji: '🎁', count: 1, mine: false }])
+assert.deepEqual(Object.keys(pr[0]).sort(), ['count', 'emoji', 'mine'])
+assert.equal(call('delete', p + '/chats/general/' + rmid, T[1]).status, 200)
+assert.equal(db.prepare('select count(*) as n from message_reactions where message_id = ?').get(rmid).n, 0)
+console.log('PASS: reactions toggle, counts without user ids, chat scope, cascade on delete')
 db.close()
 console.log(
   'PASS: 15-person draw, outsider denial, group chat, notices, avatar validation and persistence, wishlist, SQLite integrity',
