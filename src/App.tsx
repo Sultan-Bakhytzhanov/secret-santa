@@ -25,7 +25,16 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null)
   const [prefs] = usePreferences()
   const loc = useLocation()
-  const [intro, setIntro] = useState(prefs.motion && !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  // Заставка один раз за сессию вкладки: при перезагрузке и при входе по прямой ссылке (/g/1, /chats…) её нет
+  const [intro, setIntro] = useState(() => {
+    const show =
+      prefs.motion &&
+      !window.matchMedia('(prefers-reduced-motion: reduce)').matches &&
+      !sessionStorage.getItem('gifto-intro-seen') &&
+      ['/', '/auth'].includes(window.location.pathname)
+    sessionStorage.setItem('gifto-intro-seen', '1')
+    return show
+  })
   const finishIntro = useCallback(() => setIntro(false), [])
   const [ready, setReady] = useState(!token.get())
 
