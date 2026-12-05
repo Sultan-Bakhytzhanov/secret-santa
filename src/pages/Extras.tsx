@@ -129,21 +129,23 @@ export function Notifications() {
         )}
         {!ready && !err && <p>{translate('Загрузка…')}</p>}
         {ready && !list.length && <p>{translate('Уведомлений пока нет.')}</p>}
-        {unread.length > 0 && (
-          <div className="notice-section">
-            <h2>{translate('Новые')}</h2>
-            <div className="notice-list">{unread.map(item)}</div>
-          </div>
-        )}
-        {filter === 'new' && ready && unread.length === 0 && list.length > 0 && (
-          <p>{translate('Новых уведомлений нет.')}</p>
-        )}
-        {filter === 'all' && read.length > 0 && (
-          <div className="notice-section">
-            <h2>{translate('Прочитанные')}</h2>
-            <div className="notice-list">{read.map(item)}</div>
-          </div>
-        )}
+        <div className="notice-sections swap-in" key={filter}>
+          {unread.length > 0 && (
+            <div className="notice-section">
+              <h2>{translate('Новые')}</h2>
+              <div className="notice-list">{unread.map(item)}</div>
+            </div>
+          )}
+          {filter === 'new' && ready && unread.length === 0 && list.length > 0 && (
+            <p>{translate('Новых уведомлений нет.')}</p>
+          )}
+          {filter === 'all' && read.length > 0 && (
+            <div className="notice-section">
+              <h2>{translate('Прочитанные')}</h2>
+              <div className="notice-list">{read.map(item)}</div>
+            </div>
+          )}
+        </div>
       </main>
     </div>
   )

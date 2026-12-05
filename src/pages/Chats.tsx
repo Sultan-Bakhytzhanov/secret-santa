@@ -264,7 +264,7 @@ export default function Chats() {
         )}
         {!g && <div className="empty">{translate('Вступите в группу, чтобы общаться.')}</div>}
         {g && !kind && (
-          <div className="dialog-list">
+          <div className="dialog-list swap-in" key={active}>
             {rows.map((r) => {
               const last = previews[r.key]
               return (
@@ -297,7 +297,7 @@ export default function Chats() {
           </div>
         )}
         {kind && (
-          <div className="pad chat-messages" style={{ paddingTop: 16 }}>
+          <div className="pad chat-messages thread-in" key={active + kind} style={{ paddingTop: 16 }}>
             {!messages.length && <p className="muted">{translate('Начните разговор.')}</p>}
             {messages.map((m, i) => {
               const prev = messages[i - 1]

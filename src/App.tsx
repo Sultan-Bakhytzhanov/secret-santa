@@ -1,11 +1,12 @@
 import { translate, language, useLanguage } from './language'
-import { createContext, useContext, useEffect, useState, useCallback } from 'react'
+import { createContext, useContext, useEffect, useState, useCallback, useMemo, useRef } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { api, token, type User } from './api'
 import Settings, { usePreferences } from './pages/Settings'
 import Sprigs from './components/Sprigs'
 import Auth from './pages/Auth'
 import GiftoIntro from './components/GiftoIntro'
+import { navDirection } from './components/motion'
 import Quiz from './pages/Quiz'
 import Home from './pages/Home'
 import Join from './pages/Join'
@@ -25,6 +26,16 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null)
   const [prefs] = usePreferences()
   const loc = useLocation()
+  // Откуда пришли: от этого зависит, с какой стороны въезжает новая страница
+  const lastPath = useRef(loc.pathname)
+  const nav = useMemo(() => navDirection(lastPath.current, loc.pathname), [loc.pathname])
+  useEffect(() => {
+    lastPath.current = loc.pathname
+  }, [loc.pathname])
+  // Фоны вкладок грузим заранее, чтобы при первом переходе страница не мигала пустым фоном
+  useEffect(() => {
+    for (const name of ['home', 'chat', 'profile']) new Image().src = `/gifto/${name}.webp`
+  }, [])
   // Заставка один раз за сессию вкладки: при перезагрузке и при входе по прямой ссылке (/g/1, /chats…) её нет
   const [intro, setIntro] = useState(() => {
     const show =
@@ -69,6 +80,7 @@ export default function App() {
         data-theme={prefs.theme}
         data-motion={prefs.motion}
         data-snow={prefs.snow}
+        data-nav={nav}
         data-page={
           loc.pathname === '/'
             ? 'home'

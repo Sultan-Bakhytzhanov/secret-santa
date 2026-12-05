@@ -1,8 +1,9 @@
 import { useLanguage } from '../language'
 import { translate, locale } from '../language'
 import { tr } from '../language'
-import { NavLink } from 'react-router-dom'
-import { useId, type ReactNode } from 'react'
+import { NavLink, useLocation } from 'react-router-dom'
+import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react'
+import { rememberTab, tabIndex, takeLastTab } from './motion'
 
 const C = {
   pine: '#1E4A31',
@@ -191,9 +192,24 @@ export const ICONS = {
 
 export function TabBar() {
   useLanguage()
+  const current = tabIndex(useLocation().pathname)
+  // Подсветка вкладки переезжает с прошлой вкладки на новую (меню перерисовывается вместе со страницей)
+  const [shift] = useState(() => {
+    const prev = takeLastTab()
+    return prev >= 0 && current >= 0 ? prev - current : 0
+  })
+  useEffect(() => {
+    rememberTab(current)
+    return () => rememberTab(-1)
+  }, [current])
 
   return (
-    <nav className="tabbar" aria-label={translate('Основная навигация')}>
+    <nav
+      className="tabbar"
+      aria-label={translate('Основная навигация')}
+      style={{ '--tab-shift': shift } as CSSProperties}
+    >
+      {current >= 0 && <span className="tab-pill" aria-hidden="true" style={{ gridColumn: current + 1 }} />}
       <NavLink to="/chats">
         <Icon d={ICONS.chat} size={24} />
         {translate('Чаты')}
