@@ -359,8 +359,6 @@ console.log('PASS: business cap and entitlement, contributions, memories and una
   Object.assign(process.env, {
     GOOGLE_CLIENT_ID: 'gid.apps.googleusercontent.com',
     GOOGLE_CLIENT_SECRET: 'gsecret',
-    TELEGRAM_LOGIN_CLIENT_ID: '123456',
-    TELEGRAM_LOGIN_CLIENT_SECRET: 'tsecret',
   })
   let nextClaims, tokenReq
   globalThis.fetch = async (url, opts = {}) => {
@@ -385,7 +383,7 @@ console.log('PASS: business cap and entitlement, contributions, memories and una
     return call('post', '/api/auth/exchange', '', { code: c })
   }
   const health = call('get', '/api/health', '').data
-  assert.deepEqual(health.auth, { google: true, telegram: true, emailCode: false })
+  assert.deepEqual(health.auth, { google: true, telegram: false, telegramBot: null, emailCode: false })
   // Google с почтой существующего аккаунта: входим в него и привязываем
   const g = await signIn('google', {
     iss: 'https://accounts.google.com',
@@ -410,73 +408,128 @@ console.log('PASS: business cap and entitlement, contributions, memories and una
   await tick()
   console.error = quiet
   assert.match(replay.redirect(), /authError/)
-  // Telegram: новый аккаунт с подтверждённым номером, без почты
-  const tg = await signIn('telegram', {
-    iss: 'https://oauth.telegram.org',
-    aud: 123456,
-    sub: 'tg-777',
-    id: 777,
-    name: 'Тимур Тг',
-    phone_number: '77011112233',
-    phone_number_verified: true,
-    exp: now + 600,
-  })
-  assert.equal(tokenReq.auth, 'Basic ' + Buffer.from('123456:tsecret').toString('base64'))
-  assert(!tokenReq.body.get('client_secret'))
-  const tu = login(tg.to).data.user
-  assert.equal(tu.email, '')
-  assert.equal(tu.phone, '+77011112233')
-  assert.equal(tu.phoneVerified, true)
-  assert.equal(tu.telegramLinked, true)
-  assert.equal(call('post', '/api/login', '', { email: 'tg777@telegram.gifto', password: '' }).status, 400)
-  // Привязка из профиля подтверждает номер
-  const link = call('post', '/api/auth/telegram/link', T[6]).data.url
-  const ticket = new URL(link, 'http://x').searchParams.get('ticket')
-  const linked = await signIn(
-    'telegram',
-    { iss: 'https://oauth.telegram.org', aud: '123456', id: 888, phone_number: '+7 701 999 88 77', exp: now + 600 },
-    { ticket },
-  )
-  assert.equal(linked.to, '/profile#linked=phone')
-  const me6 = call('get', '/api/me', T[6]).data
-  assert.equal(me6.phoneVerified, true)
-  assert.equal(me6.phone, '+77019998877')
-  // Билет одноразовый
-  const used = call('get', '/api/auth/telegram/start', '', { ticket })
-  assert.match(used.redirect(), /^\/profile#linkError=/)
-  // Чужой номер, неверная подпись, чужой aud, истёкший токен
-  const taken = await signIn('telegram', {
-    iss: 'https://oauth.telegram.org',
-    aud: 123456,
-    id: 999,
-    phone_number: '77011112233',
-    exp: now + 600,
-  })
-  assert.match(taken.to, /authError/)
+  // Google: неверная подпись, чужой aud, истёкший токен, чужой nonce
   const other = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey
+  const gBase = {
+    iss: 'https://accounts.google.com',
+    aud: 'gid.apps.googleusercontent.com',
+    sub: 'g-2',
+    email: '9@test.invalid',
+    email_verified: true,
+  }
   for (const bad of [
-    (q) =>
-      idToken({ iss: 'https://oauth.telegram.org', aud: 123456, id: 5, exp: now + 600, nonce: q.get('nonce') }, other),
-    (q) => idToken({ iss: 'https://oauth.telegram.org', aud: 1, id: 5, exp: now + 600, nonce: q.get('nonce') }),
-    (q) => idToken({ iss: 'https://oauth.telegram.org', aud: 123456, id: 5, exp: now - 600, nonce: q.get('nonce') }),
-    () => idToken({ iss: 'https://oauth.telegram.org', aud: 123456, id: 5, exp: now + 600, nonce: 'other' }),
+    (q) => idToken({ ...gBase, exp: now + 600, nonce: q.get('nonce') }, other),
+    (q) => idToken({ ...gBase, aud: 'other', exp: now + 600, nonce: q.get('nonce') }),
+    (q) => idToken({ ...gBase, exp: now - 600, nonce: q.get('nonce') }),
+    () => idToken({ ...gBase, exp: now + 600, nonce: 'other' }),
   ]) {
     const errLog = console.error
     console.error = () => {}
-    const res = await signIn('telegram', bad)
+    const res = await signIn('google', bad)
     console.error = errLog
     assert.match(res.to, /authError/)
   }
-  for (const k of [
-    'GOOGLE_CLIENT_ID',
-    'GOOGLE_CLIENT_SECRET',
-    'TELEGRAM_LOGIN_CLIENT_ID',
-    'TELEGRAM_LOGIN_CLIENT_SECRET',
-  ])
-    delete process.env[k]
+
+  // Telegram Login Widget: подпись токеном бота
+  const { verifyTelegramWidget, loadBotInfo, handlePrivateMessage } = await import('./server/identity.js')
+  process.env.TELEGRAM_BOT_TOKEN = '42:BOT-TOKEN'
+  const signWidget = (fields, token = '42:BOT-TOKEN') => {
+    const check = Object.keys(fields)
+      .sort()
+      .map((k) => `${k}=${fields[k]}`)
+      .join('\n')
+    const key = crypto.createHash('sha256').update(token).digest()
+    return { ...fields, hash: crypto.createHmac('sha256', key).update(check).digest('hex') }
+  }
+  const tgFields = { id: '777', first_name: 'Тимур', username: 'timur_tg', auth_date: String(now) }
+  assert.deepEqual(verifyTelegramWidget(signWidget(tgFields)), { id: '777', name: 'Тимур' })
+  assert.equal(verifyTelegramWidget({ ...signWidget(tgFields), first_name: 'Другой' }), null)
+  assert.equal(verifyTelegramWidget(signWidget(tgFields, '42:OTHER')), null)
+  assert.equal(verifyTelegramWidget(signWidget({ ...tgFields, auth_date: String(now - 90000) })), null)
+  const w = call('get', '/api/auth/telegram/widget', '', signWidget(tgFields))
+  const tu = login(w.redirect()).data.user
+  assert.equal(tu.name, 'Тимур')
+  assert.equal(tu.email, '')
+  assert.equal(tu.telegramLinked, true)
+  assert.equal(tu.phoneVerified, false)
+  assert.equal(login(call('get', '/api/auth/telegram/widget', '', signWidget(tgFields)).redirect()).data.user.id, tu.id)
+  assert.match(call('get', '/api/auth/telegram/widget', '', { ...tgFields, hash: 'x' }).redirect(), /authError/)
+  assert.equal(call('post', '/api/login', '', { email: 'tg777@telegram.gifto', password: '' }).status, 400)
+
+  // Подтверждение номера через бота: /start <код>, затем свой контакт
+  const sent = []
+  globalThis.fetch = async (url, opts = {}) => {
+    const method = url.split('/').pop()
+    const body = opts.body ? JSON.parse(opts.body) : {}
+    sent.push({ method, body })
+    return {
+      ok: true,
+      json: async () => ({
+        ok: true,
+        result: method === 'getMe' ? { id: 42, username: 'GiftoTSBot' } : { message_id: 1 },
+      }),
+    }
+  }
+  await loadBotInfo()
+  assert.deepEqual(
+    {
+      telegram: call('get', '/api/health', '').data.auth.telegram,
+      bot: call('get', '/api/health', '').data.auth.telegramBot,
+    },
+    { telegram: true, bot: 'GiftoTSBot' },
+  )
+  const link = call('post', '/api/auth/telegram/link', T[6]).data.url
+  const startCode = link.match(/^https:\/\/t\.me\/GiftoTSBot\?start=([\w-]+)$/)[1]
+  const pm = (from, extra) => ({
+    message_id: 1,
+    chat: { id: from, type: 'private' },
+    from: { id: from, is_bot: false },
+    ...extra,
+  })
+  const { handleUpdate: botUpdate } = await import('./server/support.js')
+  assert.equal(await botUpdate({ message: pm(888, { text: '/start wrong' }) }), 'hello')
+  assert.equal(
+    await botUpdate({ message: pm(888, { contact: { user_id: 888, phone_number: '77019998877' } }) }),
+    'no-request',
+  )
+  assert.equal(await botUpdate({ message: pm(888, { text: '/start ' + startCode }) }), 'asked')
+  assert(sent.at(-1).body.reply_markup.keyboard[0][0].request_contact)
+  // Чужой контакт не принимаем
+  assert.equal(
+    await botUpdate({ message: pm(888, { contact: { user_id: 999, phone_number: '77010000000' } }) }),
+    'foreign',
+  )
+  assert.equal(
+    await handlePrivateMessage(pm(888, { contact: { user_id: 888, phone_number: '+7 701 999 88 77' } })),
+    'verified',
+  )
+  const me6 = call('get', '/api/me', T[6]).data
+  assert.equal(me6.phoneVerified, true)
+  assert.equal(me6.phone, '+77019998877')
+  assert.equal(me6.telegramLinked, true)
+  assert(
+    db
+      .prepare("select 1 from notifications where user_id = ? and body like 'Номер телефона подтверждён%'")
+      .get(users[6].user.id),
+  )
+  // Код одноразовый; номер, занятый другим аккаунтом, не привязывается; Telegram другого аккаунта тоже
+  assert.equal(await botUpdate({ message: pm(888, { text: '/start ' + startCode }) }), 'hello')
+  const code8 = call('post', '/api/auth/telegram/link', T[8]).data.url.split('start=')[1]
+  assert.equal(await botUpdate({ message: pm(889, { text: '/start ' + code8 }) }), 'asked')
+  assert.equal(
+    await botUpdate({ message: pm(889, { contact: { user_id: 889, phone_number: '77019998877' } }) }),
+    'phone-taken',
+  )
+  const code9 = call('post', '/api/auth/telegram/link', T[9]).data.url.split('start=')[1]
+  assert.equal(await botUpdate({ message: pm(888, { text: '/start ' + code9 }) }), 'taken')
+  delete process.env.TELEGRAM_BOT_TOKEN
+
+  for (const k of ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET']) delete process.env[k]
   assert.match(call('get', '/api/auth/google/start', '').redirect(), /authError/)
   globalThis.fetch = realFetch
-  console.log('PASS: email code registration, phone uniqueness, Google and Telegram sign-in with JWKS, phone link')
+  console.log(
+    'PASS: email code registration, phone uniqueness, Google sign-in with JWKS, Telegram widget, phone via bot',
+  )
 }
 db.close()
 console.log(

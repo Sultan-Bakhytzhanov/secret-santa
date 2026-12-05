@@ -41,7 +41,10 @@ import {
   authorizeUrl,
   checkEmailCode,
   finishAuthorize,
-  issueLinkTicket,
+  issuePhoneLink,
+  verifyTelegramWidget,
+  botInfo,
+  loadBotInfo,
   issueLoginCode,
   mailDomainOk,
   mxCheckEnabled,
@@ -101,7 +104,12 @@ app.get('/api/health', (req, res) =>
     // Фронт показывает кнопки демо-входа, пока на сервере включён SEED_DEMO=1
     demo: process.env.SEED_DEMO === '1',
     // Какие способы входа включены: фронт показывает только их
-    auth: { google: providerOn('google'), telegram: providerOn('telegram'), emailCode: !!mailProvider() },
+    auth: {
+      google: providerOn('google'),
+      telegram: !!botInfo(),
+      telegramBot: botInfo()?.username || null,
+      emailCode: !!mailProvider(),
+    },
   }),
 )
 
@@ -175,10 +183,7 @@ const authBack = (res, hash) => res.redirect(302, '/auth#' + new URLSearchParams
 app.get('/api/auth/:provider/start', (req, res) => {
   const name = req.params.provider
   if (!PROVIDERS[name] || !providerOn(name)) return authBack(res, { authError: 'Этот способ входа не настроен' })
-  const url = authorizeUrl(name, req, { ticket: req.query?.ticket })
-  if (!url)
-    return res.redirect(302, '/profile#' + new URLSearchParams({ linkError: 'Ссылка устарела, попробуйте ещё раз' }))
-  res.redirect(302, url)
+  res.redirect(302, authorizeUrl(name, req))
 })
 app.get('/api/auth/:provider/callback', async (req, res) => {
   const name = req.params.provider
@@ -191,11 +196,7 @@ app.get('/api/auth/:provider/callback', async (req, res) => {
     console.error(`[auth] ${name}:`, e?.message || e)
     return authBack(res, { authError: 'Не получилось войти. Попробуйте ещё раз.' })
   }
-  const who = name === 'google' ? userFromGoogle(result.claims) : userFromTelegram(result.claims, result.linkUid)
-  if (result.linkUid) {
-    const hash = who.error ? { linkError: who.error } : { linked: who.phoneVerified ? 'phone' : 'telegram' }
-    return res.redirect(302, '/profile#' + new URLSearchParams(hash))
-  }
+  const who = userFromGoogle(result.claims)
   if (who.error) return authBack(res, { authError: who.error })
   authBack(res, { login: issueLoginCode(who.uid) })
 })
@@ -204,10 +205,17 @@ app.post('/api/auth/exchange', (req, res) => {
   if (!r) return bad(res, 'Ссылка для входа устарела, войдите ещё раз', 401)
   res.json({ token: r.token, user: publicUser(db.prepare('select * from users where id = ?').get(r.uid)) })
 })
-// Привязать Telegram и подтвердить номер из профиля: ссылка с одноразовым билетом вместо токена
+// Вход через Telegram Login Widget: Telegram возвращает сюда поля пользователя и подпись hash
+app.get('/api/auth/telegram/widget', (req, res) => {
+  const t = verifyTelegramWidget(req.query || {})
+  if (!t) return authBack(res, { authError: 'Не получилось войти через Telegram. Попробуйте ещё раз.' })
+  authBack(res, { login: issueLoginCode(userFromTelegram(t).uid) })
+})
+// Подтвердить номер: ссылка на бота с одноразовым кодом, дальше бот просит поделиться контактом
 app.post('/api/auth/telegram/link', auth, (req, res) => {
-  if (!providerOn('telegram')) return bad(res, 'Вход через Telegram не настроен', 503)
-  res.json({ url: '/api/auth/telegram/start?ticket=' + issueLinkTicket(req.user.id) })
+  const url = issuePhoneLink(req.user.id)
+  if (!url) return bad(res, 'Бот Telegram не настроен', 503)
+  res.json({ url })
 })
 
 app.post('/api/login', (req, res) => {
@@ -1024,4 +1032,5 @@ app.listen(PORT, HOST, () => {
   console.log(`API работает: http://${HOST}:${PORT}/api/health`)
   startScheduler()
   startSupportBot()
+  void loadBotInfo()
 })

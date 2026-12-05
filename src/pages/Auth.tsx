@@ -1,6 +1,6 @@
 import { useLanguage } from '../language'
 import { translate, locale } from '../language'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, token, type AuthOptions, type User } from '../api'
 import { useUser } from '../App'
@@ -319,18 +319,31 @@ function SocialLogin({ providers }: { providers: AuthOptions }) {
           {translate('Войти через Google')}
         </a>
       )}
-      {providers.telegram && (
-        <a className="gifto-social-btn" href="/api/auth/telegram/start">
-          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="12" cy="12" r="12" fill="#2AABEE" />
-            <path
-              fill="#fff"
-              d="M5.4 11.8 16.9 7.4c.5-.2 1 .1.8.9l-2 9.3c-.1.6-.5.8-1.1.5l-3-2.2-1.4 1.4c-.2.2-.3.3-.6.3l.2-3.1 5.6-5.1c.2-.2 0-.3-.4-.1l-6.9 4.4-3-.9c-.6-.2-.7-.6.1-.9z"
-            />
-          </svg>
-          {translate('Войти через Telegram')}
-        </a>
-      )}
+      {providers.telegram && providers.telegramBot && <TelegramWidget bot={providers.telegramBot} />}
     </div>
   )
+}
+
+// Официальная кнопка Telegram Login Widget. После входа Telegram сам вернёт на /api/auth/telegram/widget
+// с подписанными данными. Домен сайта должен быть указан у бота в @BotFather → Bot Settings → Domain
+function TelegramWidget({ bot }: { bot: string }) {
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const s = document.createElement('script')
+    s.async = true
+    s.src = 'https://telegram.org/js/telegram-widget.js?22'
+    s.setAttribute('data-telegram-login', bot)
+    s.setAttribute('data-size', 'large')
+    s.setAttribute('data-radius', '14')
+    s.setAttribute('data-userpic', 'false')
+    s.setAttribute('data-lang', 'ru')
+    s.setAttribute('data-auth-url', window.location.origin + '/api/auth/telegram/widget')
+    el.appendChild(s)
+    return () => {
+      el.innerHTML = ''
+    }
+  }, [bot])
+  return <div className="gifto-telegram-widget" ref={box} />
 }

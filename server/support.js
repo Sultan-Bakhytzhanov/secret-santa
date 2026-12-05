@@ -6,6 +6,7 @@ import { db } from './db.js'
 import { publish } from './events.js'
 import { notify } from './lib.js'
 import { callTelegram, forwardSupport } from './telegram.js'
+import { handlePrivateMessage } from './identity.js'
 
 const chatId = () => String(process.env.SUPPORT_CHAT_ID || '')
 const FRESH_MS = 60 * 60 * 1000 // страница и устройство в группе показываются, если пользователь молчал час
@@ -73,6 +74,8 @@ const preview = (s) => (s.length > 120 ? s.slice(0, 120) + '…' : s)
 // Обработать один апдейт Telegram. Возвращает то, что сделали (для тестов и логов)
 export async function handleUpdate(update, telegramOpts) {
   const m = update?.message
+  // Личка с ботом: подтверждение номера телефона (server/identity.js)
+  if (m?.chat?.type === 'private') return handlePrivateMessage(m, telegramOpts)
   const chat = chatId()
   if (!m || !chat || String(m.chat?.id) !== chat) return 'skip'
   if (m.migrate_to_chat_id) {
@@ -129,14 +132,19 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms).unref?.())
 
 let running = false
 export function startSupportBot() {
-  if (running || !process.env.TELEGRAM_BOT_TOKEN || !chatId() || process.env.TELEGRAM_POLLING === '0') return false
+  // Бот слушает и группу поддержки, и личку (подтверждение номера), поэтому нужен только токен
+  if (running || !process.env.TELEGRAM_BOT_TOKEN || process.env.TELEGRAM_POLLING === '0') return false
   running = true
   void (async () => {
     // getUpdates не работает, пока у бота стоит webhook
     await callTelegram('deleteWebhook', {}, { quiet: true })
     let offset = Number(kvGet('tg_offset') || 0)
     let backoff = 2000
-    console.log('[support] бот слушает группу поддержки')
+    console.log(
+      chatId()
+        ? '[support] бот слушает группу поддержки и личку'
+        : '[support] бот слушает личку (SUPPORT_CHAT_ID не задан)',
+    )
     while (running) {
       const r = await callTelegram(
         'getUpdates',
@@ -157,6 +165,7 @@ export function startSupportBot() {
         try {
           const what = await handleUpdate(u)
           if (what === 'delivered') console.log('[support] ответ передан пользователю')
+          if (what === 'verified') console.log('[bot] номер подтверждён')
         } catch (e) {
           console.error('[support] не смог обработать апдейт:', e?.message || e)
         }

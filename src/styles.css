@@ -4809,3 +4809,8 @@ html {
   flex-direction: column;
   gap: 6px;
 }
+.gifto-telegram-widget {
+  display: flex;
+  justify-content: center;
+  min-height: 40px;
+}

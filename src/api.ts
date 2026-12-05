@@ -110,4 +110,4 @@ export const fmtMoney = (n: number | null, min?: number | null) =>
     : (min == null ? translate('до ') : min.toLocaleString(locale()) + '–') + n.toLocaleString(locale()) + ' ₸'
 
 // Какие способы входа включены на сервере (GET /api/health)
-export type AuthOptions = { google: boolean; telegram: boolean; emailCode: boolean }
+export type AuthOptions = { google: boolean; telegram: boolean; telegramBot?: string | null; emailCode: boolean }

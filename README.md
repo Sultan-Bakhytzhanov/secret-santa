@@ -106,9 +106,10 @@ npm run dev
 `server/identity.js`, `server/mail.js`. Всё включается переменными, без них регистрация по почте и паролю работает как раньше. Пошагово: [docs/deploy-railway.md](docs/deploy-railway.md), раздел 7.
 
 - Почта: при регистрации проверяем, что у домена есть почтовый сервер (MX). С `RESEND_API_KEY` и `MAIL_FROM` аккаунт создаётся только после 6-значного кода из письма: `POST /api/register` отвечает `{ pending: true }`, затем `POST /api/register/confirm { email, code }`. Brevo тоже поддержан (`BREVO_API_KEY`). Отключить проверку домена локально: `EMAIL_MX_CHECK=0`.
-- Телефон: один номер на один аккаунт (`8 701…` и `+7 701…` считаются одним номером). Подтверждённый номер приходит из входа через Telegram.
-- Google и Telegram: OpenID Connect с PKCE через редирект (`/api/auth/google/start`, `/api/auth/telegram/start`). Сервер проверяет подпись `id_token` по ключам провайдера, затем отдаёт фронту одноразовый код `/auth#login=…`, который меняется на токен в `POST /api/auth/exchange`. Привязка Telegram из профиля: `POST /api/auth/telegram/link`.
-- `GET /api/health` сообщает, какие способы включены: `auth: { google, telegram, emailCode }`.
+- Телефон: один номер на один аккаунт (`8 701…` и `+7 701…` считаются одним номером). Подтверждение: профиль → `POST /api/auth/telegram/link` даёт ссылку `t.me/<бот>?start=<код>`, бот просит «Поделиться номером» и принимает только собственный контакт отправителя.
+- Google: OpenID Connect с PKCE через редирект (`/api/auth/google/start`), подпись `id_token` проверяется по ключам Google. После входа фронт получает одноразовый код `/auth#login=…` и меняет его на токен в `POST /api/auth/exchange`.
+- Telegram: классический Login Widget, данные приходят на `/api/auth/telegram/widget`, подпись проверяется токеном бота. Домен сайта задаётся у бота в @BotFather → Domain.
+- `GET /api/health` сообщает, какие способы включены: `auth: { google, telegram, telegramBot, emailCode }`.
 
 ## Деплой на Railway
 

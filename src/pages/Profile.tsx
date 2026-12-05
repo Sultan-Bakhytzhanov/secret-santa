@@ -19,7 +19,8 @@ export default function Profile() {
   // Выбор аватарки скрыт, открывается кнопкой с карандашом у портрета
   const [pickAvatar, setPickAvatar] = useState(false)
   const [confirmDel, setConfirmDel] = useState(false)
-  // Подтверждение номера через Telegram: сервер возвращает сюда с #linked=phone или #linkError=…
+  // Подтверждение номера через бота Telegram: ссылка t.me/<бот>?start=<код>, бот просит поделиться контактом.
+  // Когда человек возвращается на вкладку, обновляем профиль
   const [tgLogin, setTgLogin] = useState(false)
   const [phoneNote, setPhoneNote] = useState('')
   useEffect(() => {
@@ -27,30 +28,32 @@ export default function Profile() {
       .then((r) => r.json())
       .then((h) => setTgLogin(!!h.auth?.telegram))
       .catch(() => {})
-    const h = new URLSearchParams(window.location.hash.slice(1))
-    if (!h.has('linked') && !h.has('linkError')) return
-    window.history.replaceState(null, '', window.location.pathname)
-    if (h.get('linkError')) setPhoneNote(h.get('linkError')!)
-    else
-      setPhoneNote(
-        h.get('linked') === 'phone'
-          ? tr('Номер подтверждён через Telegram', 'Нөмір Telegram арқылы расталды', 'Phone confirmed via Telegram')
-          : tr(
-              'Telegram привязан, но номером не поделились',
-              'Telegram байланды, бірақ нөмір берілмеді',
-              'Telegram linked, but the phone was not shared',
-            ),
-      )
-    api<User>('/me')
-      .then(setUser)
-      .catch(() => {})
+    const refresh = () => {
+      if (document.visibilityState === 'visible')
+        api<User>('/me')
+          .then(setUser)
+          .catch(() => {})
+    }
+    document.addEventListener('visibilitychange', refresh)
+    return () => document.removeEventListener('visibilitychange', refresh)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   async function confirmPhone() {
+    // Окно открываем сразу по нажатию, иначе браузер заблокирует его как всплывающее
+    const w = window.open('', '_blank')
     try {
       const r = await api<{ url: string }>('/auth/telegram/link', 'POST')
-      window.location.href = r.url
+      if (w) w.location.href = r.url
+      else window.location.href = r.url
+      setPhoneNote(
+        tr(
+          'Откройте бота в Telegram, нажмите «Старт» и «Поделиться номером», затем вернитесь сюда',
+          'Telegram-дағы ботты ашып, «Бастау» және «Нөмірмен бөлісу» басыңыз, содан кейін осында оралыңыз',
+          'Open the bot in Telegram, press Start and Share phone, then come back here',
+        ),
+      )
     } catch (e) {
+      w?.close()
       setPhoneNote((e as Error).message)
     }
   }

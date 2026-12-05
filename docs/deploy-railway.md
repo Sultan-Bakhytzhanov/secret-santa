@@ -30,7 +30,7 @@
 
 ## 4. Открыть сайт
 
-Сервис → **Settings → Networking → Generate Domain**. Получится адрес вида `https://secret-santa-production-xxxx.up.railway.app`.
+Сервис → **Settings → Networking → Generate Domain**. Получится адрес вида `https://secret-santa-production-xxxx.up.railway.app`. Его можно поменять там же (**Edit**): у нас сейчас `https://gifto.up.railway.app`.
 
 Проверка:
 
@@ -69,9 +69,9 @@
 
 ## 7. Вход: код на почту, Google, Telegram
 
-Всё по желанию: без переменных регистрация работает по почте и паролю, как раньше. Ключи и секреты вводите только в Railway → **Variables**, не в код и не в чат. Ниже `<сайт>` — адрес вашего сервиса на Railway, например `https://gifto-production.up.railway.app`.
+Всё по желанию: без переменных регистрация работает по почте и паролю, как раньше. Ключи и секреты вводите только в Railway → **Variables**, не в код и не в чат. Адрес сайта: `https://gifto.up.railway.app`. Если домен поменяется, замените его во всех шагах ниже.
 
-Сначала добавьте переменную `PUBLIC_URL` = `<сайт>` (без `/` в конце). По ней сервер строит адреса возврата для Google и Telegram.
+Сначала добавьте переменную `PUBLIC_URL` = `https://gifto.up.railway.app` (без `/` в конце). По ней сервер строит адреса возврата для Google и Telegram.
 
 ### Код подтверждения на почту (Resend)
 
@@ -89,24 +89,26 @@
 ### Вход через Google
 
 1. Откройте console.cloud.google.com → создайте проект (например, Gifto).
-2. **APIs & Services** → **OAuth consent screen** (в новом интерфейсе **Google Auth Platform**) → **Get started**: название Gifto, ваша почта поддержки, тип **External**. Сохраните.
+2. **APIs & Services** → **OAuth consent screen** (в новом интерфейсе **Google Auth Platform**) → **Get started**: название Gifto, ваша почта поддержки, тип **External**. Сохраните. В **Branding** укажите домашнюю страницу `https://gifto.up.railway.app`, политику конфиденциальности `https://gifto.up.railway.app/privacy` и условия `https://gifto.up.railway.app/terms`, в **Authorized domains** — `gifto.up.railway.app`.
 3. **Audience** → **Publish app**, чтобы входить мог любой, а не только тестовые пользователи. Для почты и имени проверка Google не нужна.
 4. **Clients** (или **Credentials** → **Create credentials** → **OAuth client ID**) → тип **Web application**.
-   - **Authorized JavaScript origins**: `<сайт>`
-   - **Authorized redirect URIs**: `<сайт>/api/auth/google/callback`
+   - **Authorized JavaScript origins**: `https://gifto.up.railway.app`
+   - **Authorized redirect URIs**: `https://gifto.up.railway.app/api/auth/google/callback`
 5. Скопируйте **Client ID** и **Client secret** → в Railway `GOOGLE_CLIENT_ID` и `GOOGLE_CLIENT_SECRET`. **Deploy**.
 6. Проверка: на экране входа появится «Войти через Google». Если почта из Google уже зарегистрирована, человек попадёт в свой аккаунт.
 
 ### Вход через Telegram и подтверждение номера
 
-Используется тот же бот, что и для поддержки. Это новый вход Telegram (OpenID Connect), он отдаёт подтверждённый номер, если человек согласится им поделиться.
+Новых переменных не нужно: используется тот же бот, что и для поддержки (`TELEGRAM_BOT_TOKEN` уже стоит). Сервер сам узнаёт имя бота при запуске.
 
-1. В @BotFather: `/mybots` → ваш бот → **Login Widget**.
-2. В **Allowed URLs** добавьте `<сайт>` и `<сайт>/api/auth/telegram/callback`.
-3. BotFather покажет **Client ID** и **Client Secret** (это не токен бота). В Railway: `TELEGRAM_LOGIN_CLIENT_ID` и `TELEGRAM_LOGIN_CLIENT_SECRET`. **Deploy**.
-4. Проверка: на экране входа появится «Войти через Telegram». В профиле у тех, кто зарегистрировался по почте, появится «Подтвердить номер через Telegram».
+1. В @BotFather: `/mybots` → @GiftoTSBot → **Bot Settings** → **Domain** → отправьте `gifto.up.railway.app` (без `https://`).
+2. Сделайте **Redeploy** в Railway, чтобы сервер перезапустился.
+3. Проверка входа: на экране входа появится синяя кнопка «Войти через Telegram». После подтверждения в Telegram вы попадёте в Gifto. Если вместо кнопки надпись «Bot domain invalid», домен в шаге 1 не совпадает с адресом сайта.
+4. Проверка номера: Профиль → «Подтвердить номер через Telegram». Откроется бот, нажмите **Старт**, затем кнопку **Поделиться номером**. Бот ответит «Номер подтверждён», а в профиле появится «✓ Номер подтверждён». Бот принимает только собственный контакт отправителя, чужой переслать нельзя.
 
-Если вход не проходит, в **Deploy Logs** будет строка `[auth] telegram: …` или `[auth] google: …` с причиной, например `token 400 invalid_grant` (адрес возврата не совпадает с указанным в BotFather или Google).
+Вход через Telegram номер не передаёт, поэтому номер подтверждается отдельно через бота. Бот работает в том же процессе, что и чат поддержки, поэтому локально с боевым токеном ставьте `TELEGRAM_POLLING=0`.
+
+Если вход через Google не проходит, в **Deploy Logs** будет строка `[auth] google: …` с причиной, например `token 400 invalid_grant` (адрес возврата не совпадает с указанным в Google).
 
 ## 8. Дальше
 
