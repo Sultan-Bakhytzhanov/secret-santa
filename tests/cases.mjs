@@ -302,6 +302,134 @@ assert.equal(call('get', p + '/reveal', T[0]).data.length, 15)
 assert.equal(db.prepare('pragma integrity_check').get().integrity_check, 'ok')
 assert.equal(db.prepare('pragma foreign_key_check').all().length, 0)
 console.log('PASS: business cap and entitlement, contributions, memories and unanimous group reveal')
+// Corporate roster, voluntary exit, organizer deletion and account lifecycle.
+const rp = '/api/groups/' + corp.id
+const rows = Array.from({ length: 55 }, (_, i) => ({ name: 'Employee ' + i, email: `employee${i}@test.invalid` }))
+rows[0] = { name: 'Test 1', email: '1@test.invalid' }
+assert.equal(call('get', rp + '/import', T[1]).status, 404)
+assert.equal(call('post', rp + '/import', T[0], { rows }).status, 200)
+assert.equal(call('get', rp + '/import', T[0]).data.length, 55)
+assert.equal(
+  call('post', rp + '/import', T[0], { rows: [{ name: 'Updated', email: '1@TEST.INVALID' }] }).data.length,
+  55,
+)
+assert.equal(call('post', rp + '/import', T[0], { rows: [{ name: 'Invalid', email: 'no' }] }).status, 400)
+assert.equal(
+  call('post', rp + '/import', T[0], {
+    rows: Array.from({ length: 200 }, (_, i) => ({ name: 'Overflow', email: `over${i}@test.invalid` })),
+  }).status,
+  409,
+)
+assert.equal(call('get', rp + '/import', T[0]).data.length, 55)
+assert.equal(call('post', '/api/groups/join', T[1], { code: corp.code }).status, 200)
+assert.equal(call('get', rp + '/import', T[0]).data.find((r) => r.email === '1@test.invalid').joined, true)
+assert.equal(call('get', rp + '/import', T[1]).status, 403)
+assert.equal(call('post', rp + '/import', T[1], { rows }).status, 403)
+assert.equal(call('post', rp + '/import', T[0], { rows: [{ name: 'Test 2', email: '2@test.invalid' }] }).status, 200)
+assert.equal(call('post', '/api/groups/join', T[2], { code: corp.code }).status, 200)
+const pending = call('get', rp + '/import', T[0]).data.find((r) => !r.joined)
+assert.equal(call('delete', rp + '/import/' + pending.id, T[1]).status, 403)
+assert.equal(call('delete', rp + '/import/' + pending.id, T[0]).status, 200)
+assert.equal(call('delete', rp, T[1]).status, 403)
+assert.equal(call('get', rp, T[0]).data.members, 3)
+assert.equal(call('post', rp + '/draw', T[0]).status, 200)
+assert.equal(call('post', rp + '/import', T[0], { rows }).status, 409)
+assert.equal(call('post', rp + '/chats/recipient', T[1], { body: 'private previous draw' }).status, 200)
+assert.equal(call('post', rp + '/chats/general', T[1], { body: 'keep common history' }).status, 200)
+assert.equal(call('patch', rp + '/progress', T[1], { purchased: true }).status, 200)
+assert.equal(call('post', rp + '/leave', T[15]).status, 404)
+// После жеребьёвки выйти нельзя (решение Di): уход сломал бы пары. Организатор перезапускает без участника
+assert.equal(call('post', rp + '/leave', T[1]).status, 409)
+assert.equal(call('get', rp, T[0]).data.status, 'drawn')
+assert.equal(call('post', rp + '/reset', T[0]).status, 200)
+assert.equal(call('post', rp + '/leave', T[1]).status, 200)
+assert.equal(call('get', rp, T[1]).status, 404)
+assert.equal(call('get', rp + '/chats/general', T[1]).status, 404)
+assert.equal(call('get', rp, T[0]).data.status, 'open')
+assert.equal(call('get', rp, T[0]).data.members, 2)
+assert.equal(call('get', rp, T[0]).data.progress, 0)
+assert.equal(db.prepare('select count(*) n from assignments where group_id=?').get(corp.id).n, 0)
+assert.equal(db.prepare('select count(*) n from messages where group_id=? and giver_id is not null').get(corp.id).n, 0)
+assert.equal(call('get', rp + '/chats/general', T[0]).data.length, 1)
+assert.equal(call('post', '/api/groups/join', T[1], { code: corp.code }).status, 200)
+assert.equal(call('post', rp + '/draw', T[0]).status, 200)
+assert.equal(call('post', rp + '/leave', T[0]).status, 409)
+assert.equal(call('post', rp + '/reset', T[0]).status, 200)
+assert.equal(call('post', rp + '/leave', T[0]).status, 200)
+assert.equal(call('get', rp, T[0]).status, 404)
+const newOwner = [T[1], T[2]].find((t) => call('get', rp, t).data.isOrganizer)
+assert(newOwner)
+assert.equal(call('get', rp, newOwner).data.status, 'open')
+assert.equal(call('delete', rp, T[0]).status, 404)
+assert.equal(call('delete', rp, newOwner).status, 200)
+assert.equal(call('get', rp, T[1]).status, 404)
+assert.equal(db.prepare('select count(*) n from corporate_invites where group_id=?').get(corp.id).n, 0)
+// Exercise actual 50-person corporate membership, not only imported roster length.
+const big = call('post', '/api/groups', T[0], {
+  name: 'Corporate 50',
+  corporate: true,
+  capacity: 50,
+  date: '2099-12-25',
+}).data
+const bp = '/api/groups/' + big.id
+const bigRows = Array.from({ length: 49 }, (_, i) => ({ name: 'Staff ' + i, email: `staff${i}@example.invalid` }))
+assert.equal(call('post', bp + '/import', T[0], { rows: bigRows }).status, 200)
+assert.equal(call('post', '/api/groups/join', T[15], { code: big.code }).status, 409)
+for (const row of bigRows) {
+  const employee = call('post', '/api/register', '', {
+    ...row,
+    password: 'test-password',
+    confirmPassword: 'test-password',
+  }).data
+  assert(employee.token)
+  assert.equal(call('post', '/api/groups/join', employee.token, { code: big.code }).status, 200)
+}
+assert.equal(call('get', bp, T[0]).data.members, 50)
+assert.equal(call('get', bp + '/import', T[0]).data.filter((r) => r.joined).length, 49)
+assert.equal(call('post', bp + '/draw', T[0]).status, 200)
+const bigPairs = db.prepare('select * from assignments where group_id=?').all(big.id)
+assert.equal(bigPairs.length, 50)
+assert.equal(new Set(bigPairs.map((x) => x.receiver_id)).size, 50)
+assert(bigPairs.every((x) => x.giver_id !== x.receiver_id))
+assert(!('assignments' in call('get', bp, T[0]).data))
+assert.equal(call('delete', bp, T[0]).status, 200)
+const solo = call('post', '/api/groups', T[0], { name: 'Solo' }).data
+assert.equal(call('post', '/api/groups/' + solo.id + '/leave', T[0]).status, 200)
+assert.equal(db.prepare('select count(*) n from groups where id=?').get(solo.id).n, 0)
+console.log('PASS: 50 real registered members, reserved seats, full corporate draw, group and empty-room deletion')
+// Удаление аккаунта: после жеребьёвки нельзя (решение Di), до неё роль организатора переходит другому
+const g2 = call('post', '/api/groups', T[1], { name: 'Account deletion', date: '2099-12-25' }).data
+const p2 = '/api/groups/' + g2.id
+for (const t of [T[2], T[3], T[4]]) assert.equal(call('post', '/api/groups/join', t, { code: g2.code }).status, 200)
+assert.equal(call('post', p2 + '/draw', T[1]).status, 200)
+assert.equal(call('delete', '/api/me', T[1]).status, 409)
+assert.equal(call('post', p2 + '/reset', T[1]).status, 200)
+const fresh = call('post', '/api/register', '', {
+  name: 'Leaver',
+  email: 'leaver@example.invalid',
+  password: 'test-password',
+  confirmPassword: 'test-password',
+}).data
+const g3 = call('post', '/api/groups', fresh.token, { name: 'Owner leaves', date: '2099-12-25' }).data
+const p3 = '/api/groups/' + g3.id
+for (const t of [T[2], T[3], T[4]]) assert.equal(call('post', '/api/groups/join', t, { code: g3.code }).status, 200)
+assert.equal(call('delete', '/api/me', fresh.token).status, 200)
+assert.equal(call('get', '/api/me', fresh.token).status, 401)
+assert.equal(call('get', p3, T[2]).data.members, 3)
+assert.equal([T[2], T[3], T[4]].filter((t) => call('get', p3, t).data.isOrganizer).length, 1)
+assert.equal(
+  call(
+    'post',
+    p3 + '/draw',
+    [T[2], T[3], T[4]].find((t) => call('get', p3, t).data.isOrganizer),
+  ).status,
+  200,
+)
+assert.equal(db.prepare('pragma integrity_check').get().integrity_check, 'ok')
+assert.equal(db.prepare('pragma foreign_key_check').all().length, 0)
+console.log(
+  'PASS: corporate roster (55 entries), permissions, validation, duplicate handling, capacity, join status; no leave or account deletion after the draw, role transfer, group deletion, account deletion before the draw',
+)
 {
   // Регистрация с кодом из письма, телефон без дублей
   const realFetch = globalThis.fetch

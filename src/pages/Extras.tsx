@@ -210,7 +210,7 @@ export function Support() {
     <div className="screen chat-screen">
       <header className="pad stack" style={{ paddingTop: 20 }}>
         <div className="chat-heading">
-          <button className="back-round" aria-label={translate('Назад')} onClick={() => nav('/chats')}>
+          <button className="back-round" aria-label={translate('Назад')} onClick={() => nav('/profile')}>
             <Icon d={ICONS.back} w={1.8} />
           </button>
           <div>

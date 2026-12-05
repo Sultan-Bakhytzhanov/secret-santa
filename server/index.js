@@ -61,7 +61,15 @@ import {
 import { codeMail, mailProvider, sendMail } from './mail.js'
 import { flushAll } from './tg-notify.js'
 import { userWrites, supportHistory, markSupportSeen, startSupportBot, stopSupportBot } from './support.js'
-import { subscribe, chatChanged, groupChanged, notificationsChanged, issueTicket, redeemTicket, closeAllStreams } from './events.js'
+import {
+  subscribe,
+  chatChanged,
+  groupChanged,
+  notificationsChanged,
+  issueTicket,
+  redeemTicket,
+  closeAllStreams,
+} from './events.js'
 
 const app = express()
 app.use((req, res, next) =>
@@ -331,7 +339,43 @@ app.patch('/api/me', auth, (req, res) => {
   res.json(publicUser(db.prepare('select * from users where id = ?').get(u.id)))
 })
 
+// All destructive membership changes run inside one transaction.
+function deleteRoom(g) {
+  for (const uid of memberIds(g.id)) notify(uid, null, `Группа «${g.name}» удалена`, 'group_deleted', '/')
+  groupChanged(g.id) // пока участники ещё в базе: их открытые экраны обновятся
+  db.prepare('delete from groups where id=?').run(g.id)
+  for (const prefix of ['autodraw-few', 'autodraw-fail', 'soon'])
+    db.prepare('delete from scheduler_log where key like ?').run(`${prefix}:${g.id}:%`)
+}
+// Выйти из группы можно только до жеребьёвки. После неё участника убирает организатор через перезапуск
+function leaveRoom(g, uid) {
+  const remaining = memberIds(g.id).filter((id) => id !== uid)
+  if (!remaining.length) {
+    deleteRoom(g)
+    return
+  }
+  if (g.organizer_id === uid) {
+    db.prepare('update groups set organizer_id=? where id=?').run(remaining[0], g.id)
+    notify(remaining[0], g.id, `Вы теперь организатор группы «${g.name}»`, 'organizer_changed')
+  }
+  db.prepare('delete from memberships where group_id=? and user_id=?').run(g.id, uid)
+  db.prepare('delete from exclusions where group_id=? and (giver_id=? or receiver_id=?)').run(g.id, uid, uid)
+  db.prepare('delete from exclusion_sets where group_id=? and user_id=?').run(g.id, uid)
+  db.prepare('delete from chat_reads where group_id=? and user_id=?').run(g.id, uid)
+  db.prepare('delete from notifications where group_id=? and user_id=?').run(g.id, uid)
+  db.prepare('delete from corporate_invites where group_id=? and email=(select email from users where id=?)').run(
+    g.id,
+    uid,
+  )
+  notify(
+    g.organizer_id === uid ? remaining[0] : g.organizer_id,
+    g.id,
+    `Участник покинул группу «${g.name}»`,
+    'member_left',
+  )
+}
 app.delete('/api/me', auth, (req, res) => {
+  // После жеребьёвки удалить аккаунт нельзя: это сломало бы пары у остальных (решение Di)
   const drawn = db
     .prepare(
       `select g.name from groups g join assignments a on a.group_id = g.id
@@ -339,7 +383,16 @@ app.delete('/api/me', auth, (req, res) => {
     )
     .get(req.user.id, req.user.id)
   if (drawn) return bad(res, `Нельзя удалить аккаунт: в группе «${drawn.name}» уже прошла жеребьёвка`, 409)
-  db.prepare('delete from users where id = ?').run(req.user.id)
+  db.transaction(() => {
+    const uid = req.user.id
+    // До жеребьёвки выходим из групп как обычно: роль организатора переходит другому, пустая группа удаляется
+    const rooms = db
+      .prepare('select g.* from groups g join memberships m on m.group_id=g.id where m.user_id=?')
+      .all(uid)
+    for (const g of rooms) if (g.status === 'open') leaveRoom(g, uid)
+    db.prepare('delete from corporate_invites where email=?').run(req.user.email)
+    db.prepare('delete from users where id=?').run(uid)
+  })()
   res.json({ ok: true })
 })
 
@@ -416,10 +469,91 @@ app.post('/api/groups/join', auth, (req, res) => {
   if (g.status !== 'open') return bad(res, 'В этой группе жеребьёвка уже прошла', 409)
   if (db.prepare('select count(*) n from memberships where group_id=?').get(g.id).n >= g.capacity)
     return bad(res, 'Группа заполнена', 409)
+  if (g.corporate) {
+    const pending = rosterRows(g.id).filter(
+      (r) => !r.joined && r.email.toLowerCase() !== req.user.email.toLowerCase(),
+    ).length
+    if (db.prepare('select count(*) n from memberships where group_id=?').get(g.id).n + pending >= g.capacity)
+      return bad(res, 'Группа заполнена', 409)
+  }
   db.prepare('insert into memberships (group_id, user_id) values (?,?)').run(g.id, req.user.id)
   notify(g.organizer_id, g.id, `${req.user.name} вступил(а) в «${g.name}»`, 'member_joined')
   groupChanged(g.id)
   res.json({ id: g.id })
+})
+
+app.delete('/api/groups/:id', auth, groupAccess, organizer, (req, res) => {
+  db.transaction(() => deleteRoom(req.group))()
+  res.json({ ok: true })
+})
+app.post('/api/groups/:id/leave', auth, groupAccess, (req, res) => {
+  if (req.group.status !== 'open')
+    return bad(res, 'После жеребьёвки выйти нельзя. Попросите организатора перезапустить жеребьёвку без вас', 409)
+  db.transaction(() => leaveRoom(req.group, req.user.id))()
+  groupChanged(req.group.id, [req.user.id])
+  res.json({ ok: true })
+})
+function corporateRoster(req, res, next) {
+  if (!req.group.corporate) return bad(res, 'Требуется Gifto Business', 403)
+  next()
+}
+const rosterRows = (gid) =>
+  db
+    .prepare(
+      `select i.id,i.name,i.email,
+  exists(select 1 from memberships m join users u on u.id=m.user_id where m.group_id=i.group_id and u.email=i.email) as joined
+  from corporate_invites i where i.group_id=? order by i.id`,
+    )
+    .all(gid)
+    .map((r) => ({ ...r, joined: !!r.joined }))
+app.get('/api/groups/:id/import', auth, groupAccess, organizer, corporateRoster, (req, res) =>
+  res.json(rosterRows(req.group.id)),
+)
+app.post('/api/groups/:id/import', auth, groupAccess, organizer, corporateRoster, (req, res) => {
+  const g = req.group,
+    rows = req.body?.rows
+  if (g.status !== 'open') return bad(res, 'Импорт доступен до жеребьёвки', 409)
+  if (!Array.isArray(rows) || !rows.length || rows.length > 200)
+    return bad(res, 'Список должен содержать от 1 до 200 строк')
+  const entries = new Map()
+  for (const row of rows) {
+    if (
+      typeof row?.name !== 'string' ||
+      !row.name.trim() ||
+      row.name.trim().length > 100 ||
+      typeof row.email !== 'string' ||
+      row.email.length > 254 ||
+      !/^\S+@[^\s@]+\.[^\s@]+$/.test(row.email.trim()) ||
+      row.email.trim().split('@').length !== 2
+    )
+      return bad(res, 'Проверьте имена и адреса электронной почты в списке')
+    entries.set(row.email.trim().toLowerCase(), row.name.trim())
+  }
+  const occupied = new Set([
+    ...rosterRows(g.id).map((r) => r.email.toLowerCase()),
+    ...db
+      .prepare('select u.email from memberships m join users u on u.id=m.user_id where m.group_id=?')
+      .all(g.id)
+      .map((r) => r.email.toLowerCase()),
+    ...entries.keys(),
+  ])
+  if (occupied.size > g.capacity) return bad(res, 'Список превышает лимит комнаты', 409)
+  db.transaction(() => {
+    const ins = db.prepare(
+      'insert into corporate_invites(group_id,name,email) values(?,?,?) on conflict(group_id,email) do update set name=excluded.name',
+    )
+    for (const [email, name] of entries) ins.run(g.id, name, email)
+  })()
+  res.json(rosterRows(g.id))
+})
+app.delete('/api/groups/:id/import/:iid', auth, groupAccess, organizer, corporateRoster, (req, res) => {
+  if (req.group.status !== 'open') return bad(res, 'Импорт доступен до жеребьёвки', 409)
+  if (
+    !db.prepare('delete from corporate_invites where group_id=? and id=?').run(req.group.id, Number(req.params.iid))
+      .changes
+  )
+    return bad(res, 'Приглашение не найдено', 404)
+  res.json(rosterRows(req.group.id))
 })
 
 // Старый ответ группы: progress числом, purchased, exclusions парами. Новый в spec.js
@@ -540,6 +674,11 @@ function removeMember(g, u) {
   db.prepare('delete from memberships where group_id = ? and user_id = ?').run(g.id, u)
   db.prepare('delete from exclusions where group_id = ? and (giver_id = ? or receiver_id = ?)').run(g.id, u, u)
   db.prepare('delete from exclusion_sets where group_id = ? and user_id = ?').run(g.id, u)
+  db.prepare('delete from corporate_invites where group_id=? and email=(select email from users where id=?)').run(
+    g.id,
+    u,
+  )
+  db.prepare('delete from chat_reads where group_id=? and user_id=?').run(g.id, u)
   db.prepare('insert or ignore into removed_members values (?,?)').run(g.id, u)
   notify(u, null, `Организатор исключил вас из группы «${g.name}»`, 'removed', '/')
   groupChanged(g.id, [u])

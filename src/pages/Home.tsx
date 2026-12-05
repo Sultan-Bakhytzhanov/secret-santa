@@ -1,6 +1,9 @@
 import { useLanguage } from '../language'
+import { type HolidayId } from '../season-calendar'
+import { useCalendar } from '../calendar-context'
 import { translate, language, tr } from '../language'
-import { HomeCollections, useSeason } from './Seasonal'
+import { HomeCollections } from './Seasonal'
+import { usePreferences } from './Settings'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, fmtDate, fmtMoney, type Group } from '../api'
@@ -8,11 +11,6 @@ import { GiftoLogo } from '../components/GiftoIntro'
 import { Icon, ICONS, Knit, TabBar } from '../components/ui'
 import { poll, useServerEvents } from '../live'
 
-function daysToNewYear() {
-  const now = new Date()
-  const ny = new Date(now.getFullYear() + 1, 0, 1)
-  return Math.ceil((ny.getTime() - now.getTime()) / 86400000)
-}
 const plural = (n: number, [one, few, many]: string[]) =>
   language() === 'kk'
     ? one
@@ -30,7 +28,7 @@ export default function Home() {
   useLanguage()
 
   const nav = useNavigate()
-  const season = useSeason()
+  const [prefs] = usePreferences()
   const [groups, setGroups] = useState<Group[] | null>(null)
   const [sheet, setSheet] = useState<'new' | 'code' | null>(null)
   const [f, setF] = useState({ name: '', budget: '', budgetMin: '', date: '', drawDate: '' })
@@ -89,7 +87,83 @@ export default function Home() {
     e.preventDefault()
     if (code.trim()) nav('/join/' + code.trim().toUpperCase())
   }
-  const d = daysToNewYear()
+  const { occasion, season } = useCalendar()
+  const holidayText: Record<HolidayId, [string, string]> = {
+    newYear: [
+      tr('До Нового года', 'Жаңа жылға дейін', 'Until New Year'),
+      tr('С Новым годом!', 'Жаңа жыл құтты болсын!', 'Happy New Year!'),
+    ],
+    valentine: [
+      tr('До Дня влюблённых', 'Ғашықтар күніне дейін', 'Until Valentine’s Day'),
+      tr('С Днём влюблённых!', 'Ғашықтар күні құтты болсын!', 'Happy Valentine’s Day!'),
+    ],
+    women: [
+      tr('До 8 Марта', '8 наурызға дейін', 'Until Women’s Day'),
+      tr('С 8 Марта!', '8 наурыз құтты болсын!', 'Happy Women’s Day!'),
+    ],
+    nauryz: [
+      tr('До Наурыза', 'Наурызға дейін', 'Until Nauryz'),
+      tr('С Наурызом!', 'Наурыз құтты болсын!', 'Happy Nauryz!'),
+    ],
+    unity: [
+      tr('До Дня единства', 'Бірлік күніне дейін', 'Until Unity Day'),
+      tr('С Днём единства!', 'Бірлік күні құтты болсын!', 'Happy Unity Day!'),
+    ],
+    capital: [
+      tr('До Дня столицы', 'Астана күніне дейін', 'Until Capital Day'),
+      tr('С Днём столицы!', 'Астана күні құтты болсын!', 'Happy Capital Day!'),
+    ],
+    republic: [
+      tr('До Дня Республики', 'Республика күніне дейін', 'Until Republic Day'),
+      tr('С Днём Республики!', 'Республика күні құтты болсын!', 'Happy Republic Day!'),
+    ],
+    children: [
+      tr('До Дня защиты детей', 'Балаларды қорғау күніне дейін', 'Until Children’s Day'),
+      tr('С Днём защиты детей!', 'Балаларды қорғау күні құтты болсын!', 'Happy Children’s Day!'),
+    ],
+    knowledge: [
+      tr('До Дня знаний', 'Білім күніне дейін', 'Until Knowledge Day'),
+      tr('С Днём знаний!', 'Білім күні құтты болсын!', 'Happy Knowledge Day!'),
+    ],
+    independence: [
+      tr('До Дня Независимости', 'Тәуелсіздік күніне дейін', 'Until Independence Day'),
+      tr('С Днём Независимости!', 'Тәуелсіздік күні құтты болсын!', 'Happy Independence Day!'),
+    ],
+    halloween: [
+      tr('До Хеллоуина', 'Хэллоуинге дейін', 'Until Halloween'),
+      tr('Весёлого Хеллоуина!', 'Хэллоуин құтты болсын!', 'Happy Halloween!'),
+    ],
+  }
+  const seasonalText = {
+    winter: tr('Время новогодних чудес', 'Жаңа жылдық ғажайыптар уақыты', 'A season of New Year magic'),
+    frost: tr('Тепла этой зимой', 'Қыста жылулық сыйлаңыз', 'Warm winter wishes'),
+    valentine: tr('Дарите любовь', 'Сүйіспеншілік сыйлаңыз', 'Share the love'),
+    spring: tr('Весна вдохновляет', 'Көктем шабыт сыйлайды', 'Spring brings joy'),
+    ribbon: tr('Весна вдохновляет', 'Көктем шабыт сыйлайды', 'Spring brings joy'),
+    nauryz: tr('Время обновления', 'Жаңару уақыты', 'A season of renewal'),
+    unity: tr('Радость быть вместе', 'Бірге болу қуанышы', 'Joy in togetherness'),
+    summer: tr('Лето ярких моментов', 'Жарқын жазғы сәттер', 'Bright summer moments'),
+    capital: tr('Лето праздничных встреч', 'Мерекелік кездесулер жазы', 'Summer celebrations'),
+    autumn: tr('Уютной осени', 'Жайлы күз тілейміз', 'Cozy autumn wishes'),
+    republic: tr('Праздник единства и тепла', 'Бірлік пен жылулық мерекесі', 'A celebration of togetherness'),
+    halloween: tr('Время приятных сюрпризов', 'Жағымды тосынсыйлар уақыты', 'A season of surprises'),
+    children: tr('Детство — время чудес', 'Балалық шақ — ғажайыптар уақыты', 'Childhood is a time of wonder'),
+    knowledge: tr('Время новых открытий', 'Жаңа жаңалықтар уақыты', 'A season of discovery'),
+    independence: tr('Тепла и благополучия', 'Жылулық пен береке тілейміз', 'Warmth and prosperity'),
+    evening: tr('Дарите радость', 'Қуаныш сыйлаңыз', 'Share the joy'),
+  }[season]
+  const label =
+    occasion.kind === 'countdown'
+      ? holidayText[occasion.holiday][0]
+      : occasion.kind === 'greeting'
+        ? tr('Сегодня праздник', 'Бүгін мереке', 'Celebrate today')
+        : tr('Праздник круглый год', 'Жыл бойы мереке', 'Celebrate all year')
+  const headline =
+    occasion.kind === 'countdown'
+      ? `${occasion.days} ${plural(occasion.days, [tr('день', 'күн', 'day'), tr('дня', 'күн', 'days'), tr('дней', 'күн', 'days')])}`
+      : occasion.kind === 'greeting'
+        ? holidayText[occasion.holiday][1]
+        : seasonalText
 
   return (
     <div className="screen">
@@ -103,17 +177,9 @@ export default function Home() {
                 {unread && <i className="notice-dot" />}
               </Link>
             </div>
-            <div className="home-count">
-              <span className="count-label">
-                {season === 'winter'
-                  ? translate('До Нового года')
-                  : tr('Праздник круглый год', 'Жыл бойы мереке', 'Celebrate all year')}
-              </span>
-              <h1 className="display home-days">
-                {season === 'winter'
-                  ? `${d} ${plural(d, [translate('день'), translate('дня'), translate('дней')])}`
-                  : tr('Дарите радость', 'Қуаныш сыйлаңыз', 'Share the joy')}
-              </h1>
+            <div className="home-count" data-occasion={occasion.kind}>
+              <span className="count-label">{label}</span>
+              <h1 className="display home-days">{headline}</h1>
             </div>
           </header>
           <div className="pad" style={{ display: 'flex', gap: 10, paddingBottom: 20 }}>
@@ -194,13 +260,61 @@ export default function Home() {
             </div>
             {sheet === 'new' ? (
               <form onSubmit={create} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                <div className="corp-choice">
-                  <button type="button" className={!corporate ? 'selected' : ''} onClick={() => C(false)}>
-                    {tr('Обычная', 'Қарапайым', 'Standard')}
-                  </button>
-                  <button type="button" className={corporate ? 'selected' : ''} onClick={() => C(true)}>
-                    Gifto Business
-                  </button>
+                <div
+                  data-room-selector="v16-inline-final"
+                  role="group"
+                  aria-label={tr('Тип группы', 'Топ түрі', 'Group type')}
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
+                    gap: 4,
+                    padding: 4,
+                    width: '100%',
+                    boxSizing: 'border-box',
+                    borderRadius: 14,
+                    background: prefs.theme === 'dark' ? '#202b24' : '#e4dac5',
+                    border: `1px solid ${prefs.theme === 'dark' ? '#526459' : '#cbbda5'}`,
+                  }}
+                >
+                  {[false, true].map((isCorporate) => {
+                    const selected = corporate === isCorporate
+                    const dark = prefs.theme === 'dark'
+                    return (
+                      <button
+                        key={String(isCorporate)}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => C(isCorporate)}
+                        style={{
+                          appearance: 'none',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          width: '100%',
+                          minWidth: 0,
+                          minHeight: 44,
+                          margin: 0,
+                          padding: '8px 5px',
+                          boxSizing: 'border-box',
+                          border: 0,
+                          borderRadius: 10,
+                          background: selected ? (dark ? '#dce4cc' : '#31543d') : 'transparent',
+                          color: selected ? (dark ? '#26352b' : '#fff8ea') : dark ? '#e5eadd' : '#31543d',
+                          fontFamily: 'inherit',
+                          fontSize: 14,
+                          fontWeight: 650,
+                          lineHeight: 1.25,
+                          textAlign: 'center',
+                          whiteSpace: 'normal',
+                          cursor: 'pointer',
+                          boxShadow: 'none',
+                          textShadow: 'none',
+                        }}
+                      >
+                        {isCorporate ? 'Gifto Business' : tr('Обычная', 'Қарапайым', 'Standard')}
+                      </button>
+                    )
+                  })}
                 </div>
                 {corporate && (
                   <div className="corp-plan">

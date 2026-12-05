@@ -3,22 +3,10 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, fmtDate, type GroupFull } from '../api'
 import { tr, translate, useLanguage, locale } from '../language'
 import { Header, TabBar, Icon, ICONS } from '../components/ui'
-import { seasonFor, type Season } from '../season-calendar'
+import { type Season } from '../season-calendar'
+import { useCalendar } from '../calendar-context'
 export function useSeason() {
-  const [s, S] = useState(() => seasonFor())
-  useEffect(() => {
-    const f = () => S(seasonFor())
-    const timer = window.setInterval(f, 15000)
-    window.addEventListener('focus', f)
-    document.addEventListener('visibilitychange', f)
-    f()
-    return () => {
-      clearInterval(timer)
-      window.removeEventListener('focus', f)
-      document.removeEventListener('visibilitychange', f)
-    }
-  }, [])
-  return s
+  return useCalendar().season
 }
 export function SeasonPicker() {
   useLanguage()
@@ -37,6 +25,9 @@ export function SeasonPicker() {
     unity: tr('День единства', 'Бірлік күні', 'Unity Day'),
     capital: tr('День столицы', 'Астана күні', 'Capital Day'),
     republic: tr('День Республики', 'Республика күні', 'Republic Day'),
+    children: tr('День защиты детей', 'Балаларды қорғау күні', 'Children’s Day'),
+    knowledge: tr('День знаний', 'Білім күні', 'Knowledge Day'),
+    independence: tr('День Независимости', 'Тәуелсіздік күні', 'Independence Day'),
   }
   return (
     <div className="stack">
@@ -84,6 +75,9 @@ export function Decor({
     unity: ['✧', '◇', '·', '✦'],
     capital: ['✧', '◇', '·', '✦'],
     republic: ['✧', '◇', '·', '✦'],
+    children: ['✦', '●', '◇', '✧'],
+    knowledge: ['✧', '◇', '·', '✦'],
+    independence: ['✧', '◇', '·', '✦'],
   }
   return (
     <div className="season-decor" aria-hidden="true">

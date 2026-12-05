@@ -498,6 +498,19 @@ const dictionary: Record<string, [string, string]> = {
     'Not all members consented to disclosure',
   ],
   'Групповое раскрытие уже состоялось': ['Топтық ашу өтті', 'Group reveal already completed'],
+  'Импорт доступен до жеребьёвки': ['Импорт жеребеге дейін қолжетімді', 'Import is available before the draw'],
+  'Список должен содержать от 1 до 200 строк': ['Тізімде 1–200 жол болуы керек', 'The list must have 1–200 rows'],
+  'Проверьте имена и адреса электронной почты в списке': [
+    'Тізімдегі аттар мен электрондық пошта мекенжайларын тексеріңіз',
+    'Check the names and email addresses in the list',
+  ],
+  'Список превышает лимит комнаты': ['Тізім топ шегінен асып кетті', 'The list exceeds the group capacity'],
+  'Приглашение не найдено': ['Шақыру табылмады', 'Invitation not found'],
+  'После жеребьёвки выйти нельзя. Попросите организатора перезапустить жеребьёвку без вас': [
+    'Жеребеден кейін шығуға болмайды. Ұйымдастырушыдан жеребені сізсіз қайта өткізуді сұраңыз',
+    'You cannot leave after the draw. Ask the organizer to redraw without you',
+  ],
+  'Это может только организатор': ['Мұны тек ұйымдастырушы жасай алады', 'Only the organizer can do this'],
 }
 export function translate(text: string): string {
   const l = language()
@@ -505,6 +518,20 @@ export function translate(text: string): string {
   const k = text.trim(),
     pair = dictionary[k]
   if (pair) return text.replace(k, pair[l === 'kk' ? 0 : 1])
+  const groupDeleted = text.match(/^Группа «(.*)» удалена$/)
+  if (groupDeleted) return tr(text, `«${groupDeleted[1]}» тобы жойылды`, `Group “${groupDeleted[1]}” was deleted`)
+  const ownerChanged = text.match(/^Вы теперь организатор группы «(.*)»$/)
+  if (ownerChanged)
+    return tr(text, `Енді сіз «${ownerChanged[1]}» тобының ұйымдастырушысысыз`, `You now organize “${ownerChanged[1]}”`)
+  const drawCancelled = text.match(/^Состав группы «(.*)» изменился\. Жеребьёвка отменена; дождитесь новой\.$/)
+  if (drawCancelled)
+    return tr(
+      text,
+      `«${drawCancelled[1]}» тобының құрамы өзгерді. Жеребе жойылды; жаңасын күтіңіз.`,
+      `Membership in “${drawCancelled[1]}” changed. The draw was cancelled; wait for a new draw.`,
+    )
+  const memberLeft = text.match(/^Участник покинул группу «(.*)»$/)
+  if (memberLeft) return tr(text, `Қатысушы «${memberLeft[1]}» тобынан шықты`, `A member left “${memberLeft[1]}”`)
   const support = text.match(/^Поддержка ответила: ([\s\S]*)$/)
   if (support) return tr(text, `Қолдау жауап берді: ${support[1]}`, `Support replied: ${support[1]}`)
   const removed = text.match(/^Вы исключены из группы «(.*)»\.$/)

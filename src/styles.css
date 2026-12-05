@@ -2431,12 +2431,7 @@ h3 {
   display: block;
   filter: drop-shadow(0 2px 1px #3c2719b0) drop-shadow(0 4px 8px #0005) !important;
 }
-.app[data-theme='light'] .gifto-brand .logo-original {
-  display: block;
-}
-.app[data-theme='light'] .gifto-brand .logo-cream {
-  display: none;
-}
+/* Светлая тема: белый логотип на бумаге почти не виден, показываем логотип с красным бантом и тенью */
 .app .gifto-intro-brand .logo-original {
   display: none;
 }
@@ -3226,6 +3221,19 @@ h3 {
   max-width: none;
   justify-self: start;
   min-width: 0;
+}
+.gifto-shell .home-hero .homebrand-mark {
+  grid-area: brand;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+.gifto-shell .home-hero .gifto-mark {
+  width: 92px;
+  height: auto;
+  display: block;
+  filter: drop-shadow(0 5px 12px rgba(0, 0, 0, 0.34));
 }
 .gifto-shell .home-hero .glass-icon {
   grid-area: notice;
@@ -4813,4 +4821,551 @@ html {
   display: flex;
   justify-content: center;
   min-height: 40px;
+}
+
+/* Group type selector, scoped to the creation sheet. */
+.gifto-shell .sheet .corp-choice {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 13px;
+  background: #e4dac5;
+  border: 1px solid #cbbda5;
+}
+.gifto-shell .sheet .corp-choice button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 5px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #31543d;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.25;
+  text-align: center;
+  cursor: pointer;
+  white-space: normal;
+  box-shadow: none;
+  text-shadow: none;
+}
+.gifto-shell .sheet .corp-choice button.selected {
+  background: #31543d;
+  color: #fff8ea;
+}
+.gifto-shell .sheet .corp-choice button:focus-visible {
+  outline: 2px solid #31543d;
+  outline-offset: 2px;
+}
+.gifto-shell .sheet .corp-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid #cbbda5;
+  border-radius: 12px;
+  background: #f2e8d8;
+  color: #26352b;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.gifto-shell .sheet .corp-plan > strong {
+  font-size: 15px;
+}
+.gifto-shell .sheet .corp-price {
+  font-size: 22px;
+  font-weight: 750;
+  line-height: 1.2;
+}
+.gifto-shell .sheet .corp-plan .field {
+  color: #26352b;
+  min-width: 0;
+}
+.gifto-shell .sheet .corp-plan input {
+  width: 100%;
+  min-width: 0;
+  background: #fff9ee;
+  color: #26352b;
+  border-color: #cbbda5;
+}
+.gifto-shell .sheet .corp-plan .btn {
+  white-space: normal;
+  height: auto;
+  min-height: 44px;
+  padding: 10px 12px;
+}
+.gifto-shell[data-theme='dark'] .sheet .corp-choice {
+  background: #202b24;
+  border-color: #526459;
+}
+.gifto-shell[data-theme='dark'] .sheet .corp-choice button {
+  color: #e5eadd;
+}
+.gifto-shell[data-theme='dark'] .sheet .corp-choice button.selected {
+  background: #dce4cc;
+  color: #26352b;
+}
+.gifto-shell[data-theme='dark'] .sheet .corp-plan {
+  background: #28332c;
+  color: #f2e8d8;
+  border-color: #526459;
+}
+.gifto-shell[data-theme='dark'] .sheet .corp-plan .field {
+  color: #f2e8d8;
+}
+
+/* Isolated room-type segmented control (not a tab bar or table). */
+.gifto-shell .sheet .gifto-room-switch {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 4px;
+  padding: 4px;
+  width: 100%;
+  box-sizing: border-box;
+  background: #e4dac5;
+  border: 1px solid #cbbda5;
+  border-radius: 14px;
+}
+.gifto-shell .sheet .gifto-room-switch > .gifto-room-option {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  padding: 8px 5px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #31543d;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.25;
+  text-align: center;
+  white-space: normal;
+  cursor: pointer;
+  box-shadow: none;
+  text-shadow: none;
+}
+.gifto-shell .sheet .gifto-room-switch > .gifto-room-option[aria-pressed='true'] {
+  background: #31543d;
+  color: #fff8ea;
+}
+.gifto-shell .sheet .gifto-room-option:focus-visible {
+  outline: 2px solid #31543d;
+  outline-offset: -2px;
+}
+.gifto-shell[data-theme='dark'] .sheet .gifto-room-switch {
+  background: #202b24;
+  border-color: #526459;
+}
+.gifto-shell[data-theme='dark'] .sheet .gifto-room-switch > .gifto-room-option {
+  color: #e5eadd;
+}
+.gifto-shell[data-theme='dark'] .sheet .gifto-room-switch > .gifto-room-option[aria-pressed='true'] {
+  background: #dce4cc;
+  color: #26352b;
+}
+
+/* Corporate plan: independent of shell ancestry. */
+.sheet .corp-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid #cbbda5;
+  border-radius: 12px;
+  background: #f2e8d8;
+  color: #26352b;
+  font-size: 13px;
+  line-height: 1.45;
+  box-sizing: border-box;
+}
+.sheet .corp-plan > strong {
+  font-size: 15px;
+}
+.sheet .corp-price {
+  font-size: 22px;
+  font-weight: 750;
+  line-height: 1.2;
+}
+.sheet .corp-plan .btn {
+  min-height: 44px;
+  height: auto;
+  white-space: normal;
+  padding: 10px 12px;
+}
+[data-theme='dark'] .sheet .corp-plan {
+  background: #28332c;
+  color: #f2e8d8;
+  border-color: #526459;
+}
+[data-theme='dark'] .sheet .corp-plan .field {
+  color: #f2e8d8;
+}
+
+.gifto-shell[data-theme='festive'][data-season='children'][data-page] {
+  background-image: url(/gifto/seasons/children.svg);
+  background-size: cover;
+  background-position: center;
+  --mustard: #f7d58b;
+  --green: #365666;
+  --red: #365666;
+}
+.season-swatch.children {
+  background-image: url(/gifto/seasons/children.svg);
+}
+.gifto-shell[data-theme='festive'][data-season='children'] .season-corner {
+  background-image: url(/gifto/seasons/children-corner.svg);
+  background-size: contain;
+}
+.gifto-shell[data-theme='festive'][data-season='children'] .btn.red {
+  background: #365666 !important;
+  border-color: #f7d58b !important;
+  color: #fff8ea !important;
+}
+.gifto-shell[data-theme='festive'][data-season='children'] .gifto-auth-decoration,
+.gifto-shell[data-theme='festive'][data-season='children'] .knit {
+  display: none;
+}
+
+.gifto-shell[data-theme='festive'][data-season='knowledge'][data-page] {
+  background-image: url(/gifto/seasons/knowledge.svg);
+  background-size: cover;
+  background-position: center;
+  --mustard: #f1d5a0;
+  --green: #495143;
+  --red: #495143;
+}
+.season-swatch.knowledge {
+  background-image: url(/gifto/seasons/knowledge.svg);
+}
+.gifto-shell[data-theme='festive'][data-season='knowledge'] .season-corner {
+  background-image: url(/gifto/seasons/knowledge-corner.svg);
+  background-size: contain;
+}
+.gifto-shell[data-theme='festive'][data-season='knowledge'] .btn.red {
+  background: #495143 !important;
+  border-color: #f1d5a0 !important;
+  color: #fff8ea !important;
+}
+.gifto-shell[data-theme='festive'][data-season='knowledge'] .gifto-auth-decoration,
+.gifto-shell[data-theme='festive'][data-season='knowledge'] .knit {
+  display: none;
+}
+
+.gifto-shell[data-theme='festive'][data-season='independence'][data-page] {
+  background-image: url(/gifto/seasons/independence.svg);
+  background-size: cover;
+  background-position: center;
+  --mustard: #f4d58b;
+  --green: #28505d;
+  --red: #28505d;
+}
+.season-swatch.independence {
+  background-image: url(/gifto/seasons/independence.svg);
+}
+.gifto-shell[data-theme='festive'][data-season='independence'] .season-corner {
+  background-image: url(/gifto/seasons/independence-corner.svg);
+  background-size: contain;
+}
+.gifto-shell[data-theme='festive'][data-season='independence'] .btn.red {
+  background: #28505d !important;
+  border-color: #f4d58b !important;
+  color: #fff8ea !important;
+}
+.gifto-shell[data-theme='festive'][data-season='independence'] .gifto-auth-decoration,
+.gifto-shell[data-theme='festive'][data-season='independence'] .knit {
+  display: none;
+}
+
+/* One seasonal palette for the entire home message. */
+.gifto-shell .home-count[data-occasion] .home-days {
+  margin: 0;
+  overflow-wrap: break-word;
+  max-width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.gifto-shell .home-count[data-occasion='season'] .home-days,
+.gifto-shell .home-count[data-occasion='greeting'] .home-days {
+  font-size: clamp(25px, 7vw, 38px);
+  line-height: 1.18;
+}
+.gifto-shell[data-theme='festive'][data-season] .home-count[data-occasion] .home-days,
+.gifto-shell[data-theme='festive'][data-season] .home-count[data-occasion] .count-label {
+  color: var(--mustard);
+  text-shadow: 0 1px 5px #101510;
+}
+.gifto-shell[data-theme='light'] .home-count[data-occasion] :is(.home-days, .count-label) {
+  color: #31543d;
+  text-shadow: none;
+}
+.gifto-shell[data-theme='dark'] .home-count[data-occasion] :is(.home-days, .count-label) {
+  color: #f2e8d8;
+  text-shadow: none;
+}
+
+/* V17 polish: management and roster controls */
+.gifto-shell .participant-list {
+  overflow: hidden;
+}
+.gifto-shell .participant-list .row:last-child {
+  border-bottom: 0;
+}
+.gifto-shell .group-manage-card,
+.gifto-shell .corporate-roster-card {
+  overflow: hidden;
+}
+.gifto-shell .group-manage-card summary,
+.gifto-shell .corporate-roster-card summary {
+  cursor: pointer;
+  list-style: none;
+}
+.gifto-shell .group-manage-card summary::-webkit-details-marker,
+.gifto-shell .corporate-roster-card summary::-webkit-details-marker {
+  display: none;
+}
+.gifto-shell .group-manage-actions,
+.gifto-shell .corporate-roster-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+.gifto-shell .manage-action,
+.gifto-shell .roster-action {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 13px 14px;
+  border-radius: 14px;
+  border: 1px solid #cbbda5;
+  background: #f2e8d8;
+  color: #26352b;
+  text-align: left;
+  min-height: 64px;
+  cursor: pointer;
+  box-shadow: none;
+}
+.gifto-shell .manage-action .grow,
+.gifto-shell .roster-action .grow {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.gifto-shell .manage-action strong,
+.gifto-shell .roster-action strong {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.gifto-shell .manage-action small,
+.gifto-shell .roster-action small {
+  font-size: 12px;
+  color: #536452;
+  line-height: 1.35;
+}
+.gifto-shell .manage-icon,
+.gifto-shell .roster-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  border-radius: 10px;
+  background: #dfd4bf;
+  color: #31543d;
+}
+.gifto-shell .manage-arrow {
+  font-size: 22px;
+  line-height: 1;
+  color: #7a7b68;
+  flex: 0 0 auto;
+}
+.gifto-shell .manage-action.leave:hover,
+.gifto-shell .roster-action.secondary:hover {
+  background: #f7efdf;
+}
+.gifto-shell .manage-action.danger {
+  border-color: #e0b3b0;
+  background: #faf0ee;
+}
+.gifto-shell .manage-action.danger .manage-icon {
+  background: #f2d7d4;
+  color: #8f1d22;
+}
+.gifto-shell .manage-action.danger strong,
+.gifto-shell .manage-action.danger .manage-arrow {
+  color: #8f1d22;
+}
+.gifto-shell .roster-action.primary {
+  background: #31543d;
+  border-color: #31543d;
+  color: #fff8ea;
+}
+.gifto-shell .roster-action.primary small {
+  color: #e8efdf;
+}
+.gifto-shell .roster-action.primary .roster-icon {
+  background: rgba(255, 248, 234, 0.16);
+  color: #fff8ea;
+}
+.gifto-shell .corporate-roster-meta {
+  display: inline-block;
+  margin-top: 2px;
+}
+.gifto-shell .corporate-roster-list {
+  margin-top: 10px;
+  border-top: 1px solid #d8ccb7;
+}
+.gifto-shell .corporate-roster-list .row {
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+  border-bottom: 1px solid #d8ccb7 !important;
+}
+.gifto-shell .corporate-roster-list .row:last-child {
+  border-bottom: 0 !important;
+}
+.gifto-shell .roster-remove {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  border-radius: 50%;
+  border: 1px solid #d9cdb3;
+  background: #fff9ee;
+  color: #8f1d22;
+  text-decoration: none;
+}
+.gifto-shell .roster-remove:hover {
+  background: #f8ece8;
+}
+.gifto-shell[data-theme='dark'] .manage-action,
+.gifto-shell[data-theme='dark'] .roster-action {
+  background: #28332c;
+  border-color: #526459;
+  color: #f2e8d8;
+}
+.gifto-shell[data-theme='dark'] .manage-icon,
+.gifto-shell[data-theme='dark'] .roster-icon {
+  background: #1f2922;
+  color: #e8efdf;
+}
+.gifto-shell[data-theme='dark'] .manage-action small,
+.gifto-shell[data-theme='dark'] .roster-action small {
+  color: #c8d0c5;
+}
+.gifto-shell[data-theme='dark'] .manage-action.danger {
+  background: #38292a;
+  border-color: #7f5456;
+}
+.gifto-shell[data-theme='dark'] .manage-action.danger .manage-icon {
+  background: #512e31;
+  color: #ffd9d8;
+}
+.gifto-shell[data-theme='dark'] .roster-action.primary {
+  background: #dce4cc;
+  border-color: #dce4cc;
+  color: #26352b;
+}
+.gifto-shell[data-theme='dark'] .roster-action.primary .roster-icon {
+  background: rgba(38, 53, 43, 0.14);
+  color: #26352b;
+}
+.gifto-shell[data-theme='dark'] .corporate-roster-list {
+  border-top-color: #526459;
+}
+.gifto-shell[data-theme='dark'] .corporate-roster-list .row {
+  border-bottom-color: #526459 !important;
+}
+.gifto-shell[data-theme='festive'] .manage-action,
+.gifto-shell[data-theme='festive'] .roster-action {
+  background: #f2e8d8;
+  border-color: #cbbda5;
+  color: #26352b;
+  text-shadow: none;
+}
+.gifto-shell[data-theme='festive'] .manage-action .manage-arrow,
+.gifto-shell[data-theme='festive'] .manage-action strong,
+.gifto-shell[data-theme='festive'] .roster-action strong {
+  color: #26352b;
+}
+.gifto-shell[data-theme='festive'] .manage-action small,
+.gifto-shell[data-theme='festive'] .roster-action small {
+  color: #536452;
+}
+.gifto-shell[data-theme='festive'] .manage-icon,
+.gifto-shell[data-theme='festive'] .roster-icon {
+  background: #dfd4bf;
+  color: #31543d;
+}
+.gifto-shell[data-theme='festive'] .manage-action.danger {
+  background: #faf0ee;
+  border-color: #e0b3b0;
+}
+.gifto-shell[data-theme='festive'] .manage-action.danger strong,
+.gifto-shell[data-theme='festive'] .manage-action.danger .manage-arrow {
+  color: #8f1d22;
+}
+.gifto-shell[data-theme='festive'] .manage-action.danger small {
+  color: #7d5754;
+}
+.gifto-shell[data-theme='festive'] .manage-action.danger .manage-icon {
+  background: #f2d7d4;
+  color: #8f1d22;
+}
+.gifto-shell[data-theme='festive'] .roster-action.primary {
+  background: #31543d;
+  border-color: #31543d;
+  color: #fff8ea;
+}
+.gifto-shell[data-theme='festive'] .roster-action.primary strong,
+.gifto-shell[data-theme='festive'] .roster-action.primary .manage-arrow {
+  color: #fff8ea;
+}
+.gifto-shell[data-theme='festive'] .roster-action.primary small {
+  color: #e8efdf;
+}
+.gifto-shell[data-theme='festive'] .roster-action.primary .roster-icon {
+  background: rgba(255, 248, 234, 0.16);
+  color: #fff8ea;
+}
+
+/* Тёмная тема: контраст для блоков v15–v17 (цена Business, импорт, удаление группы, код, карточки разделов) */
+.gifto-shell[data-theme='dark'] .corp-price {
+  color: #b9d7a8;
+}
+.gifto-shell[data-theme='dark'] .roster-action.primary small {
+  color: #3d5044;
+}
+.gifto-shell[data-theme='dark'] .manage-action.danger strong,
+.gifto-shell[data-theme='dark'] .manage-action.danger .manage-arrow {
+  color: #ffb4ae;
+}
+.gifto-shell[data-theme='dark'] .code {
+  color: #ff9c94 !important;
+}
+.gifto-shell[data-theme='dark'] .feature-link {
+  background: #28332c !important;
+  color: #f2e8d8 !important;
+  border-color: #526459;
+}
+.gifto-shell[data-theme='dark'] .feature-link small {
+  color: #c8d0c5;
+}
+.gifto-shell[data-theme='dark'] .feature-icon {
+  background: #1f2922;
+  color: #e8efdf;
 }

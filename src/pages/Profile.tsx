@@ -348,6 +348,12 @@ export default function Profile() {
             </span>
             <span className="grow">{translate('Настройки')}</span>›
           </Link>
+          <Link className="row wishlist-link profile-menu-row" to="/support">
+            <span className="profile-action-icon">
+              <Icon d={ICONS.headset} />
+            </span>
+            <span className="grow">{translate('Помощь и поддержка')}</span>›
+          </Link>
         </div>
 
         <div className="pad" style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '16px 20px' }}>

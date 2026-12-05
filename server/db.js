@@ -219,6 +219,15 @@ if (!db.prepare("select 1 from kv where key = 'support_migrated'").get())
     )
     db.prepare("insert into kv (key, value) values ('support_migrated', '1')").run()
   })()
+
+// Imported corporate roster: invitations, not accounts or assignments.
+db.exec(`create table if not exists corporate_invites (
+  id integer primary key autoincrement,
+  group_id integer not null references groups(id) on delete cascade,
+  name text not null,
+  email text not null collate nocase,
+  unique(group_id,email)
+);`)
 for (const [column, definition] of [
   ['corporate', 'integer not null default 0'],
   ['capacity', 'integer not null default 49'],

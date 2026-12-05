@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, fmtDate, fmtMoney, type GroupFull } from '../api'
 import { Avatar, Header, Icon, ICONS, TabBar } from '../components/ui'
 import { MomentsLink } from './Seasonal'
+import CorporateRoster from './CorporateRoster'
 import { CATEGORIES } from '../data'
 import { useUser } from '../App'
 import Countdown from '../components/Countdown'
@@ -108,6 +109,30 @@ export default function Group() {
       setBusy(false)
     }
   }
+  async function depart(deleteGroup: boolean) {
+    const warning = deleteGroup
+      ? tr(
+          'Удалить группу навсегда? Все участники, переписка и впечатления этой группы будут удалены.',
+          'Топты біржола жою керек пе? Қатысушылар, хаттар және әсерлер жойылады.',
+          'Delete this group forever? Memberships, chats and memories will be deleted.',
+        )
+      : tr(
+          'Покинуть группу? Если вы организатор, роль перейдёт другому участнику, пустая группа удалится.',
+          'Топтан шығу керек пе? Ұйымдастырушы болсаңыз, рөл басқа қатысушыға өтеді, бос топ жойылады.',
+          'Leave the group? An organizer passes the role to another member; an empty group is deleted.',
+        )
+    if (!confirm(warning)) return
+    setBusy(true)
+    setErr('')
+    try {
+      await api('/groups/' + id + (deleteGroup ? '' : '/leave'), deleteGroup ? 'DELETE' : 'POST')
+      nav('/', { replace: true })
+    } catch (e) {
+      setErr((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
   function copy() {
     if (!g) return
     const link = `${location.origin}/join/${g.code}`
@@ -150,6 +175,9 @@ export default function Group() {
           <Countdown date={g.date} />
         </section>
         <MomentsLink g={g} />
+        {g.corporate && g.isOrganizer && (
+          <CorporateRoster id={g.id} code={g.code} open={g.status === 'open'} capacity={g.capacity ?? 200} />
+        )}
         {g.exchangeOpen && (
           <section className="pad">
             <div className="card stack exchange-card">
@@ -455,6 +483,55 @@ export default function Group() {
             </Link>
           </section>
         )}
+        <section className="pad">
+          <details className="card stack group-manage-card">
+            <summary>{tr('Управление участием', 'Қатысуды басқару', 'Manage membership')}</summary>
+            <div className="group-manage-actions">
+              {/* Выйти можно только до жеребьёвки: после неё уход сломал бы пары у остальных */}
+              {g.status === 'open' ? (
+                <button type="button" className="manage-action leave" disabled={busy} onClick={() => depart(false)}>
+                  <span className="manage-icon">
+                    <Icon d={ICONS.back} size={18} />
+                  </span>
+                  <span className="grow">
+                    <strong>{tr('Покинуть группу', 'Топтан шығу', 'Leave group')}</strong>
+                    <small>{tr('Можно до жеребьёвки', 'Жеребеге дейін болады', 'Possible before the draw')}</small>
+                  </span>
+                  <span className="manage-arrow">›</span>
+                </button>
+              ) : (
+                !g.isOrganizer && (
+                  <p className="muted small">
+                    {tr(
+                      'После жеребьёвки выйти нельзя. Если не можете участвовать, напишите организатору: он перезапустит жеребьёвку без вас.',
+                      'Жеребеден кейін шығуға болмайды. Қатыса алмасаңыз, ұйымдастырушыға жазыңыз: ол жеребені сізсіз қайта өткізеді.',
+                      'You cannot leave after the draw. If you cannot take part, ask the organizer to redraw without you.',
+                    )}
+                  </p>
+                )
+              )}
+              {g.isOrganizer && (
+                <button type="button" className="manage-action danger" disabled={busy} onClick={() => depart(true)}>
+                  <span className="manage-icon">
+                    <Icon d={ICONS.trash} size={18} />
+                  </span>
+                  <span className="grow">
+                    <strong>{tr('Удалить группу', 'Топты жою', 'Delete group')}</strong>
+                    <small>
+                      {tr(
+                        'Удалит участников, чаты и впечатления',
+                        'Қатысушылар, чаттар және әсерлер жойылады',
+                        'Deletes members, chats and memories',
+                      )}
+                    </small>
+                  </span>
+                  <span className="manage-arrow">›</span>
+                </button>
+              )}
+            </div>
+            {err && <div className="error">{translate(err)}</div>}
+          </details>
+        </section>
       </main>
       <TabBar />
       {reveal && r && (

@@ -4,7 +4,8 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { api, token, type User } from './api'
 import Settings, { usePreferences } from './pages/Settings'
 import Sprigs from './components/Sprigs'
-import { useSeason, Decor, Collections, Moments, GroupReveal } from './pages/Seasonal'
+import { Decor, Collections, Moments, GroupReveal } from './pages/Seasonal'
+import { CalendarContext, useCalendarClock } from './calendar-context'
 import Auth from './pages/Auth'
 import GiftoIntro from './components/GiftoIntro'
 import { navDirection } from './components/motion'
@@ -38,7 +39,8 @@ export default function App() {
   useEffect(() => {
     for (const name of ['home', 'chat', 'profile']) new Image().src = `/gifto/${name}.webp`
   }, [])
-  const season = useSeason()
+  const calendar = useCalendarClock()
+  const { season } = calendar
   // Заставка один раз за сессию вкладки: при перезагрузке и при входе по прямой ссылке (/g/1, /chats…) её нет
   const [intro, setIntro] = useState(() => {
     const show =
@@ -78,55 +80,57 @@ export default function App() {
   const need = (el: JSX.Element) => (user ? el : <Navigate to="/auth" replace />)
 
   return (
-    <UserCtx.Provider value={{ lang, user, setUser }}>
-      <div
-        className="app gifto-shell"
-        data-season={season}
-        data-theme={prefs.theme}
-        data-motion={prefs.motion}
-        data-snow={prefs.snow}
-        data-nav={nav}
-        data-page={
-          loc.pathname === '/'
-            ? 'home'
-            : loc.pathname === '/chats' || loc.pathname === '/elf' || loc.pathname === '/support'
-              ? 'chat'
-              : loc.pathname === '/auth'
-                ? 'auth'
-                : loc.pathname === '/profile'
-                  ? 'profile'
-                  : 'user'
-        }
-      >
-        {user &&
-          prefs.theme === 'festive' &&
-          (season === 'winter' ? (
-            <Sprigs key={loc.pathname} motion={prefs.motion && prefs.branches} snow={prefs.snow} />
-          ) : (
-            <Decor season={season} motion={prefs.motion} snow={prefs.snow} branches={prefs.branches} />
-          ))}
-        <Routes>
-          <Route path="/auth" element={user ? <Navigate to="/" replace /> : <Auth />} />
-          <Route path="/privacy" element={<Privacy />} />
-          <Route path="/terms" element={<Terms />} />
-          <Route path="/quiz" element={need(<Quiz />)} />
-          <Route path="/" element={need(user && !user.quizDone ? <Navigate to="/quiz" replace /> : <Home />)} />
-          <Route path="/join/:code?" element={need(<Join />)} />
-          <Route path="/g/:id/reveal" element={need(<GroupReveal />)} />
-          <Route path="/g/:id" element={need(<Group />)} />
-          <Route path="/wishlist" element={need(<Wishlist />)} />
-          <Route path="/notifications" element={need(<Notifications />)} />
-          <Route path="/collections" element={need(<Collections />)} />
-          <Route path="/collections/:id" element={need(<Collections />)} />
-          <Route path="/moments/:id" element={need(<Moments />)} />
-          <Route path="/support" element={need(<Support />)} />
-          <Route path="/settings" element={need(<Settings />)} />
-          <Route path="/profile" element={need(<Profile />)} />
-          <Route path="/chats" element={need(<Chats />)} />
-          <Route path="/elf" element={need(<Elf />)} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </div>
-    </UserCtx.Provider>
+    <CalendarContext.Provider value={calendar}>
+      <UserCtx.Provider value={{ lang, user, setUser }}>
+        <div
+          className="app gifto-shell"
+          data-season={season}
+          data-theme={prefs.theme}
+          data-motion={prefs.motion}
+          data-snow={prefs.snow}
+          data-nav={nav}
+          data-page={
+            loc.pathname === '/'
+              ? 'home'
+              : loc.pathname === '/chats' || loc.pathname === '/elf'
+                ? 'chat'
+                : loc.pathname === '/auth'
+                  ? 'auth'
+                  : loc.pathname === '/profile' || loc.pathname === '/support'
+                    ? 'profile'
+                    : 'user'
+          }
+        >
+          {user &&
+            prefs.theme === 'festive' &&
+            (season === 'winter' ? (
+              <Sprigs key={loc.pathname} motion={prefs.motion && prefs.branches} snow={prefs.snow} />
+            ) : (
+              <Decor season={season} motion={prefs.motion} snow={prefs.snow} branches={prefs.branches} />
+            ))}
+          <Routes>
+            <Route path="/auth" element={user ? <Navigate to="/" replace /> : <Auth />} />
+            <Route path="/privacy" element={<Privacy />} />
+            <Route path="/terms" element={<Terms />} />
+            <Route path="/quiz" element={need(<Quiz />)} />
+            <Route path="/" element={need(user && !user.quizDone ? <Navigate to="/quiz" replace /> : <Home />)} />
+            <Route path="/join/:code?" element={need(<Join />)} />
+            <Route path="/g/:id/reveal" element={need(<GroupReveal />)} />
+            <Route path="/g/:id" element={need(<Group />)} />
+            <Route path="/wishlist" element={need(<Wishlist />)} />
+            <Route path="/notifications" element={need(<Notifications />)} />
+            <Route path="/collections" element={need(<Collections />)} />
+            <Route path="/collections/:id" element={need(<Collections />)} />
+            <Route path="/moments/:id" element={need(<Moments />)} />
+            <Route path="/support" element={need(<Support />)} />
+            <Route path="/settings" element={need(<Settings />)} />
+            <Route path="/profile" element={need(<Profile />)} />
+            <Route path="/chats" element={need(<Chats />)} />
+            <Route path="/elf" element={need(<Elf />)} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </div>
+      </UserCtx.Provider>
+    </CalendarContext.Provider>
   )
 }
