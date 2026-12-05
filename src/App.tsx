@@ -17,6 +17,7 @@ import Chats from './pages/Chats'
 import Wishlist from './pages/Wishlist'
 import Elf from './pages/Elf'
 import { Notifications, Support } from './pages/Extras'
+import { Privacy, Terms } from './pages/Legal'
 
 type Ctx = { lang: ReturnType<typeof language>; user: User | null; setUser: (u: User | null) => void }
 const UserCtx = createContext<Ctx>({ lang: 'ru', user: null, setUser: () => {} })
@@ -106,6 +107,8 @@ export default function App() {
           ))}
         <Routes>
           <Route path="/auth" element={user ? <Navigate to="/" replace /> : <Auth />} />
+          <Route path="/privacy" element={<Privacy />} />
+          <Route path="/terms" element={<Terms />} />
           <Route path="/quiz" element={need(<Quiz />)} />
           <Route path="/" element={need(user && !user.quizDone ? <Navigate to="/quiz" replace /> : <Home />)} />
           <Route path="/join/:code?" element={need(<Join />)} />

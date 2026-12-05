@@ -1,7 +1,7 @@
 import { useLanguage } from '../language'
 import { translate, locale } from '../language'
 import { useEffect, useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { api, token, type AuthOptions, type User } from '../api'
 import { useUser } from '../App'
 import { Avatar, Icon, ICONS } from '../components/ui'
@@ -281,6 +281,10 @@ export default function Auth() {
             )}
           </>
         )}
+        <nav className="gifto-legal" aria-label={translate('Документы')}>
+          <Link to="/privacy">{translate('Политика конфиденциальности')}</Link>
+          <Link to="/terms">{translate('Условия использования')}</Link>
+        </nav>
       </div>
     </div>
   )

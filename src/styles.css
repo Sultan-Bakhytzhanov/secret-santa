@@ -4770,3 +4770,42 @@ html {
   font-weight: 600;
   color: #31543d;
 }
+
+/* ---------- Политика и условия ---------- */
+.gifto-legal {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+.gifto-shell .gifto-legal a {
+  color: inherit !important;
+  opacity: 0.85;
+  text-decoration: underline;
+  text-shadow: none;
+}
+.legal-text {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px;
+  margin-bottom: 24px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.legal-text h2 {
+  margin: 10px 0 0;
+  font-size: 17px;
+}
+.legal-text p,
+.legal-text ul {
+  margin: 0;
+}
+.legal-text ul {
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
