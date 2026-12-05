@@ -80,7 +80,11 @@ export const publicUser = (u) => ({
   id: u.id,
   name: u.name,
   phone: u.phone,
-  email: u.email,
+  // У вошедших через Telegram без почты в базе служебный адрес, наружу его не отдаём
+  email: /@telegram\.gifto$/i.test(u.email || '') ? '' : u.email,
+  emailVerified: !!u.email_verified,
+  phoneVerified: !!u.phone_verified,
+  googleLinked: !!u.google_sub,
   address: u.address,
   showAddress: !!u.show_address,
   avatar: u.avatar,
@@ -91,7 +95,7 @@ export const publicUser = (u) => ({
   wishItems: wishItemsOf(u.id), // старое поле текущего фронта, теперь из таблицы wish_items
   dontGift: u.dont_gift ?? '',
   sizes: sizesOf(u),
-  telegramLinked: false, // привязка Telegram ещё не сделана
+  telegramLinked: !!u.telegram_id,
 })
 
 // ---------- авторизация ----------

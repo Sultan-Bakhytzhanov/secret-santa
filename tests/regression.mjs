@@ -21,6 +21,8 @@ try {
     'telegram.js',
     'events.js',
     'support.js',
+    'identity.js',
+    'mail.js',
   ])
     copyFileSync(join(root, 'server', f), join(tmp, 'server', f))
   copyFileSync(join(root, 'tests/fake-express.mjs'), join(tmp, 'server/fake-express.js'))
@@ -31,7 +33,11 @@ try {
       .replace("import bcrypt from 'bcryptjs'", 'const bcrypt={hashSync:x=>x,compareSync:(x,y)=>x===y}'),
   )
   copyFileSync(join(root, 'tests/cases.mjs'), join(tmp, 'cases.mjs'))
-  const r = spawnSync(process.execPath, [join(tmp, 'cases.mjs')], { cwd: tmp, stdio: 'inherit' })
+  const r = spawnSync(process.execPath, [join(tmp, 'cases.mjs')], {
+    cwd: tmp,
+    stdio: 'inherit',
+    env: { ...process.env, EMAIL_MX_CHECK: '0' },
+  })
   process.exitCode = r.status ?? 1
 } finally {
   rmSync(tmp, { recursive: true, force: true })

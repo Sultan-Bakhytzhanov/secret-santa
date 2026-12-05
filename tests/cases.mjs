@@ -302,6 +302,182 @@ assert.equal(call('get', p + '/reveal', T[0]).data.length, 15)
 assert.equal(db.prepare('pragma integrity_check').get().integrity_check, 'ok')
 assert.equal(db.prepare('pragma foreign_key_check').all().length, 0)
 console.log('PASS: business cap and entitlement, contributions, memories and unanimous group reveal')
+{
+  // Регистрация с кодом из письма, телефон без дублей
+  const realFetch = globalThis.fetch
+  const tick = () => new Promise((r) => setTimeout(r, 30))
+  const mails = []
+  globalThis.fetch = async (url, opts) => {
+    mails.push({ url, body: JSON.parse(opts.body), auth: opts.headers.Authorization })
+    return { ok: true, json: async () => ({ id: 'm1' }) }
+  }
+  process.env.RESEND_API_KEY = 're_test'
+  process.env.MAIL_FROM = 'Gifto <no-reply@gifto.test>'
+  const form = {
+    name: 'Код',
+    email: 'Code@test.invalid',
+    phone: '8 (701) 123-45-67',
+    password: '123456',
+    confirmPassword: '123456',
+  }
+  const r = call('post', '/api/register', '', form)
+  await tick()
+  assert.deepEqual(r.data, { pending: true, email: 'Code@test.invalid' })
+  assert.equal(mails[0].url, 'https://api.resend.com/emails')
+  assert.equal(mails[0].auth, 'Bearer re_test')
+  assert.deepEqual(mails[0].body.to, ['Code@test.invalid'])
+  const code = mails[0].body.text.match(/\d{6}/)[0]
+  assert(!db.prepare('select 1 from users where email = ?').get('code@test.invalid'))
+  const again = call('post', '/api/register', '', form)
+  await tick()
+  assert.equal(again.status, 429)
+  const wrong = String((Number(code) + 1) % 1000000).padStart(6, '0')
+  assert.equal(call('post', '/api/register/confirm', '', { email: 'code@test.invalid', code: wrong }).status, 400)
+  const ok = call('post', '/api/register/confirm', '', { email: 'code@test.invalid', code })
+  assert.equal(ok.status, 200)
+  assert.equal(ok.data.user.emailVerified, true)
+  assert.equal(ok.data.user.phoneVerified, false)
+  assert.equal(call('post', '/api/register/confirm', '', { email: 'code@test.invalid', code }).status, 410)
+  // Тот же номер в другом формате занят; кривой номер не принимаем
+  const dup = call('post', '/api/register', '', { ...form, email: 'dup@test.invalid', phone: '+7 701 1234567' })
+  assert.equal(dup.status, 409)
+  assert.equal(dup.data.field, 'phone')
+  assert.equal(call('post', '/api/register', '', { ...form, email: 'bad@test.invalid', phone: '12' }).status, 400)
+  assert.equal(call('patch', '/api/me', T[7], { phone: '87011234567' }).status, 409)
+  delete process.env.RESEND_API_KEY
+  delete process.env.MAIL_FROM
+
+  // Вход через Google и Telegram: редирект, обмен кода на id_token, подпись по JWKS
+  const crypto = await import('node:crypto')
+  const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 })
+  const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'k1', alg: 'RS256', use: 'sig' }
+  const b64 = (x) => Buffer.from(JSON.stringify(x)).toString('base64url')
+  const idToken = (claims, key = privateKey) => {
+    const head = b64({ alg: 'RS256', kid: 'k1', typ: 'JWT' }) + '.' + b64(claims)
+    return head + '.' + crypto.sign('sha256', Buffer.from(head), key).toString('base64url')
+  }
+  Object.assign(process.env, {
+    GOOGLE_CLIENT_ID: 'gid.apps.googleusercontent.com',
+    GOOGLE_CLIENT_SECRET: 'gsecret',
+    TELEGRAM_LOGIN_CLIENT_ID: '123456',
+    TELEGRAM_LOGIN_CLIENT_SECRET: 'tsecret',
+  })
+  let nextClaims, tokenReq
+  globalThis.fetch = async (url, opts = {}) => {
+    if (/certs|jwks/.test(url)) return { ok: true, json: async () => ({ keys: [jwk] }) }
+    tokenReq = { url, body: new URLSearchParams(String(opts.body)), auth: opts.headers?.Authorization }
+    return { ok: true, json: async () => ({ id_token: nextClaims }) }
+  }
+  const now = Math.floor(Date.now() / 1000)
+  async function signIn(provider, claims, extra = {}) {
+    const start = call('get', `/api/auth/${provider}/start`, '', extra)
+    assert.equal(start.status, 302)
+    const q = new URL(start.redirect()).searchParams
+    assert.equal(q.get('code_challenge_method'), 'S256')
+    assert.equal(q.get('redirect_uri'), `http://gifto.test/api/auth/${provider}/callback`)
+    nextClaims = typeof claims === 'function' ? claims(q) : idToken({ ...claims, nonce: q.get('nonce') })
+    const cb = call('get', `/api/auth/${provider}/callback`, '', { code: 'abc', state: q.get('state') })
+    await tick()
+    return { to: cb.redirect(), state: q.get('state') }
+  }
+  const login = (to) => {
+    const c = new URLSearchParams(to.split('#')[1]).get('login')
+    return call('post', '/api/auth/exchange', '', { code: c })
+  }
+  const health = call('get', '/api/health', '').data
+  assert.deepEqual(health.auth, { google: true, telegram: true, emailCode: false })
+  // Google с почтой существующего аккаунта: входим в него и привязываем
+  const g = await signIn('google', {
+    iss: 'https://accounts.google.com',
+    aud: 'gid.apps.googleusercontent.com',
+    sub: 'g-1',
+    email: '5@test.invalid',
+    email_verified: true,
+    name: 'Test 5',
+    exp: now + 600,
+  })
+  assert.match(g.to, /^\/auth#login=/)
+  assert.equal(tokenReq.body.get('client_secret'), 'gsecret')
+  assert(tokenReq.body.get('code_verifier'))
+  const gl = login(g.to)
+  assert.equal(gl.data.user.id, users[5].user.id)
+  assert.equal(gl.data.user.googleLinked, true)
+  assert.equal(login(g.to).status, 401) // код входа одноразовый
+  // Повтор state не проходит
+  const quiet = console.error
+  console.error = () => {}
+  const replay = call('get', '/api/auth/google/callback', '', { code: 'abc', state: g.state })
+  await tick()
+  console.error = quiet
+  assert.match(replay.redirect(), /authError/)
+  // Telegram: новый аккаунт с подтверждённым номером, без почты
+  const tg = await signIn('telegram', {
+    iss: 'https://oauth.telegram.org',
+    aud: 123456,
+    sub: 'tg-777',
+    id: 777,
+    name: 'Тимур Тг',
+    phone_number: '77011112233',
+    phone_number_verified: true,
+    exp: now + 600,
+  })
+  assert.equal(tokenReq.auth, 'Basic ' + Buffer.from('123456:tsecret').toString('base64'))
+  assert(!tokenReq.body.get('client_secret'))
+  const tu = login(tg.to).data.user
+  assert.equal(tu.email, '')
+  assert.equal(tu.phone, '+77011112233')
+  assert.equal(tu.phoneVerified, true)
+  assert.equal(tu.telegramLinked, true)
+  assert.equal(call('post', '/api/login', '', { email: 'tg777@telegram.gifto', password: '' }).status, 400)
+  // Привязка из профиля подтверждает номер
+  const link = call('post', '/api/auth/telegram/link', T[6]).data.url
+  const ticket = new URL(link, 'http://x').searchParams.get('ticket')
+  const linked = await signIn(
+    'telegram',
+    { iss: 'https://oauth.telegram.org', aud: '123456', id: 888, phone_number: '+7 701 999 88 77', exp: now + 600 },
+    { ticket },
+  )
+  assert.equal(linked.to, '/profile#linked=phone')
+  const me6 = call('get', '/api/me', T[6]).data
+  assert.equal(me6.phoneVerified, true)
+  assert.equal(me6.phone, '+77019998877')
+  // Билет одноразовый
+  const used = call('get', '/api/auth/telegram/start', '', { ticket })
+  assert.match(used.redirect(), /^\/profile#linkError=/)
+  // Чужой номер, неверная подпись, чужой aud, истёкший токен
+  const taken = await signIn('telegram', {
+    iss: 'https://oauth.telegram.org',
+    aud: 123456,
+    id: 999,
+    phone_number: '77011112233',
+    exp: now + 600,
+  })
+  assert.match(taken.to, /authError/)
+  const other = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey
+  for (const bad of [
+    (q) =>
+      idToken({ iss: 'https://oauth.telegram.org', aud: 123456, id: 5, exp: now + 600, nonce: q.get('nonce') }, other),
+    (q) => idToken({ iss: 'https://oauth.telegram.org', aud: 1, id: 5, exp: now + 600, nonce: q.get('nonce') }),
+    (q) => idToken({ iss: 'https://oauth.telegram.org', aud: 123456, id: 5, exp: now - 600, nonce: q.get('nonce') }),
+    () => idToken({ iss: 'https://oauth.telegram.org', aud: 123456, id: 5, exp: now + 600, nonce: 'other' }),
+  ]) {
+    const errLog = console.error
+    console.error = () => {}
+    const res = await signIn('telegram', bad)
+    console.error = errLog
+    assert.match(res.to, /authError/)
+  }
+  for (const k of [
+    'GOOGLE_CLIENT_ID',
+    'GOOGLE_CLIENT_SECRET',
+    'TELEGRAM_LOGIN_CLIENT_ID',
+    'TELEGRAM_LOGIN_CLIENT_SECRET',
+  ])
+    delete process.env[k]
+  assert.match(call('get', '/api/auth/google/start', '').redirect(), /authError/)
+  globalThis.fetch = realFetch
+  console.log('PASS: email code registration, phone uniqueness, Google and Telegram sign-in with JWKS, phone link')
+}
 db.close()
 console.log(
   'PASS: 15-person draw, outsider denial, group chat, notices, avatar validation and persistence, wishlist, SQLite integrity',

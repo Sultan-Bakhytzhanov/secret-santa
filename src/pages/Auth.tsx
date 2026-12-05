@@ -2,7 +2,7 @@ import { useLanguage } from '../language'
 import { translate, locale } from '../language'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { api, token, type User } from '../api'
+import { api, token, type AuthOptions, type User } from '../api'
 import { useUser } from '../App'
 import { Avatar, Icon, ICONS } from '../components/ui'
 import { GiftoLogo } from '../components/GiftoIntro'
@@ -18,18 +18,33 @@ const demo = () => [
 export default function Auth() {
   useLanguage()
 
-  const [mode, setMode] = useState<'choice' | 'login' | 'register'>('choice')
+  const [mode, setMode] = useState<'choice' | 'login' | 'register' | 'code'>('choice')
+  // Регистрация с кодом из письма: почта, на которую ушёл код
+  const [pendingEmail, setPendingEmail] = useState('')
+  const [code, setCode] = useState('')
+  const [providers, setProviders] = useState<AuthOptions>({ google: false, telegram: false, emailCode: false })
   const [showPassword, setShowPassword] = useState(false)
   const [f, setF] = useState({ name: '', phone: '', email: '', address: '', password: '' })
   const [confirmPassword, setConfirmPassword] = useState('')
   // Демо-вход: в разработке всегда, на сервере — пока там включён SEED_DEMO=1 (до защиты)
   const [demoOn, setDemoOn] = useState(import.meta.env.DEV)
   useEffect(() => {
-    if (import.meta.env.DEV) return
     fetch('/api/health')
       .then((r) => r.json())
-      .then((h) => setDemoOn(h.demo === true))
+      .then((h) => {
+        if (!import.meta.env.DEV) setDemoOn(h.demo === true)
+        if (h.auth) setProviders(h.auth)
+      })
       .catch(() => {})
+  }, [])
+  // Возврат после входа через Google или Telegram: /auth#login=<одноразовый код> или #authError=<текст>
+  useEffect(() => {
+    const h = new URLSearchParams(window.location.hash.slice(1))
+    if (!h.has('login') && !h.has('authError')) return
+    window.history.replaceState(null, '', window.location.pathname)
+    if (h.get('authError')) setErr(h.get('authError')!)
+    else void enter('/auth/exchange', { code: h.get('login') })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const mismatch = mode === 'register' && confirmPassword !== f.password
   const [err, setErr] = useState('')
@@ -42,7 +57,13 @@ export default function Auth() {
     setErr('')
     setBusy(true)
     try {
-      const r = await api<{ token: string; user: User }>(path, 'POST', body)
+      const r = await api<{ token: string; user: User } & { pending?: boolean; email?: string }>(path, 'POST', body)
+      if (r.pending) {
+        setPendingEmail(r.email || f.email)
+        setCode('')
+        setMode('code')
+        return
+      }
       token.set(r.token)
       setUser(r.user)
       nav(r.user.quizDone ? '/' : '/quiz', { replace: true })
@@ -54,6 +75,10 @@ export default function Auth() {
   }
   function submit(e: FormEvent) {
     e.preventDefault()
+    if (mode === 'code') {
+      enter('/register/confirm', { email: pendingEmail, code })
+      return
+    }
     if (mode === 'register' && (mismatch || !confirmPassword)) {
       setErr('Пароли не совпадают')
       return
@@ -61,7 +86,7 @@ export default function Auth() {
     enter(mode === 'login' ? '/login' : '/register', mode === 'register' ? { ...f, confirmPassword } : f)
   }
 
-  function choose(next: 'choice' | 'login' | 'register') {
+  function choose(next: 'choice' | 'login' | 'register' | 'code') {
     setErr('')
     setShowPassword(false)
     setConfirmPassword('')
@@ -92,7 +117,51 @@ export default function Auth() {
             <button className="gifto-action secondary" onClick={() => choose('register')}>
               {translate('Зарегистрироваться')}
             </button>
+            <SocialLogin providers={providers} />
+            {err && (
+              <div className="error" role="alert">
+                {translate(err)}
+              </div>
+            )}
           </div>
+        ) : mode === 'code' ? (
+          <>
+            <h1>{translate('Подтвердите почту')}</h1>
+            <form className="gifto-form" onSubmit={submit}>
+              <p className="gifto-note">
+                {translate('Мы отправили код на ')}
+                <strong>{pendingEmail}</strong>
+                {translate('. Если письма нет, проверьте «Спам».')}
+              </p>
+              <label>
+                {translate('Код из письма')}
+                <input
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  required
+                  autoFocus
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+                />
+              </label>
+              {err && (
+                <div className="error" role="alert">
+                  {translate(err)}
+                </div>
+              )}
+              <button className="gifto-action" disabled={busy || code.length !== 6}>
+                {busy ? translate('Подождите…') : translate('Подтвердить')}
+              </button>
+            </form>
+            <button
+              className="gifto-switch"
+              disabled={busy}
+              onClick={() => enter('/register', { ...f, confirmPassword })}
+            >
+              {translate('Отправить код ещё раз')}
+            </button>
+          </>
         ) : (
           <>
             <h1>{mode === 'login' ? translate('С возвращением!') : translate('Создать аккаунт')}</h1>
@@ -194,6 +263,7 @@ export default function Auth() {
             >
               {mode === 'login' ? translate('Нет аккаунта? Зарегистрироваться') : translate('Уже есть аккаунт? Войти')}
             </button>
+            <SocialLogin providers={providers} />
             {demoOn && mode === 'login' && (
               <details className="gifto-demo">
                 <summary>{translate('Демо-аккаунты')}</summary>
@@ -212,6 +282,51 @@ export default function Auth() {
           </>
         )}
       </div>
+    </div>
+  )
+}
+
+// Вход через Google и Telegram: обычные ссылки, дальше сервер сам ведёт через страницу провайдера
+function SocialLogin({ providers }: { providers: AuthOptions }) {
+  if (!providers.google && !providers.telegram) return null
+  return (
+    <div className="gifto-social">
+      <span className="gifto-social-label">{translate('или')}</span>
+      {providers.google && (
+        <a className="gifto-social-btn" href="/api/auth/google/start">
+          <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+            <path
+              fill="#FFC107"
+              d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"
+            />
+            <path
+              fill="#FF3D00"
+              d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"
+            />
+            <path
+              fill="#4CAF50"
+              d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"
+            />
+            <path
+              fill="#1976D2"
+              d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"
+            />
+          </svg>
+          {translate('Войти через Google')}
+        </a>
+      )}
+      {providers.telegram && (
+        <a className="gifto-social-btn" href="/api/auth/telegram/start">
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="12" fill="#2AABEE" />
+            <path
+              fill="#fff"
+              d="M5.4 11.8 16.9 7.4c.5-.2 1 .1.8.9l-2 9.3c-.1.6-.5.8-1.1.5l-3-2.2-1.4 1.4c-.2.2-.3.3-.6.3l.2-3.1 5.6-5.1c.2-.2 0-.3-.4-.1l-6.9 4.4-3-.9c-.6-.2-.7-.6.1-.9z"
+            />
+          </svg>
+          {translate('Войти через Telegram')}
+        </a>
+      )}
     </div>
   )
 }

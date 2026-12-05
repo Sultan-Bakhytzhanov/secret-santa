@@ -36,6 +36,25 @@ import { registerSpecRoutes } from './spec.js'
 import { startScheduler } from './scheduler.js'
 import { askElf, validHistory } from './elf.js'
 import { insertDemo } from './demo.js'
+import {
+  PROVIDERS,
+  authorizeUrl,
+  checkEmailCode,
+  finishAuthorize,
+  issueLinkTicket,
+  issueLoginCode,
+  mailDomainOk,
+  mxCheckEnabled,
+  normalizePhone,
+  phoneTaken,
+  phoneValid,
+  providerOn,
+  redeemLoginCode,
+  startEmailCode,
+  userFromGoogle,
+  userFromTelegram,
+} from './identity.js'
+import { codeMail, mailProvider, sendMail } from './mail.js'
 import { userWrites, supportHistory, markSupportSeen, startSupportBot } from './support.js'
 import { subscribe, chatChanged, groupChanged, notificationsChanged, issueTicket, redeemTicket } from './events.js'
 
@@ -81,14 +100,27 @@ app.get('/api/health', (req, res) =>
     users: db.prepare('select count(*) as n from users').get().n,
     // Фронт показывает кнопки демо-входа, пока на сервере включён SEED_DEMO=1
     demo: process.env.SEED_DEMO === '1',
+    // Какие способы входа включены: фронт показывает только их
+    auth: { google: providerOn('google'), telegram: providerOn('telegram'), emailCode: !!mailProvider() },
   }),
 )
 
 // ---------- вход ----------
+// Регистрация. Почта: проверяем, что у домена есть почтовый сервер. Если настроена отправка писем
+// (RESEND_API_KEY или BREVO_API_KEY + MAIL_FROM), аккаунт создаётся только после кода из письма:
+// ответ { pending: true, email }, затем POST /api/register/confirm { email, code }
+function createAccount(res, { name, phone, email, address, passHash, emailVerified }) {
+  const info = db
+    .prepare('insert into users (name, phone, email, address, pass_hash, email_verified) values (?,?,?,?,?,?)')
+    .run(name, phone, email, address, passHash, emailVerified ? 1 : 0)
+  const token = newToken()
+  db.prepare('insert into sessions (token, user_id) values (?,?)').run(token, info.lastInsertRowid)
+  res.json({ token, user: publicUser(db.prepare('select * from users where id = ?').get(info.lastInsertRowid)) })
+}
 app.post('/api/register', (req, res) => {
   const { name, phone, email, address, password, confirmPassword } = req.body || {}
   if (typeof name !== 'string' || !name.trim()) return bad(res, 'Заполните имя', 400, { field: 'name' })
-  if (typeof email !== 'string' || !/^\S+@\S+\.\S+$/.test(email.trim()))
+  if (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))
     return bad(res, 'Заполните почту', 400, { field: 'email' })
   if (typeof password !== 'string' || password.length < 6)
     return bad(res, 'Пароль должен быть от 6 символов', 400, { field: 'password' })
@@ -97,20 +129,92 @@ app.post('/api/register', (req, res) => {
     return bad(res, 'Пароли не совпадают', 400, { field: 'confirmPassword' })
   if ((phone != null && typeof phone !== 'string') || (address != null && typeof address !== 'string'))
     return bad(res, 'Телефон и адрес должны быть строками')
+  if (phone?.trim() && !phoneValid(phone)) return bad(res, 'Проверьте номер телефона', 400, { field: 'phone' })
   if (db.prepare('select 1 from users where email = ?').get(email.trim()))
     return bad(res, 'Такая почта уже зарегистрирована', 409, { field: 'email' })
-  const info = db
-    .prepare('insert into users (name, phone, email, address, pass_hash) values (?,?,?,?,?)')
-    .run(name.trim(), (phone || '').trim(), email.trim(), (address || '').trim(), bcrypt.hashSync(password, 10))
-  const token = newToken()
-  db.prepare('insert into sessions (token, user_id) values (?,?)').run(token, info.lastInsertRowid)
-  res.json({ token, user: publicUser(db.prepare('select * from users where id = ?').get(info.lastInsertRowid)) })
+  if (phoneTaken(phone)) return bad(res, 'Этот номер уже зарегистрирован', 409, { field: 'phone' })
+  const account = {
+    name: name.trim(),
+    phone: (phone || '').trim(),
+    email: email.trim(),
+    address: (address || '').trim(),
+    passHash: bcrypt.hashSync(password, 10),
+  }
+  const finish = async () => {
+    if (mxCheckEnabled() && !(await mailDomainOk(account.email)))
+      return bad(res, 'Такой почты не существует: у домена нет почтового сервера', 400, { field: 'email' })
+    if (!mailProvider()) return createAccount(res, account)
+    const started = startEmailCode(account.email, account)
+    if (started.error) return bad(res, started.error, started.status, { field: 'email' })
+    const sent = await sendMail({ to: account.email, ...codeMail(started.code) })
+    if (!sent.ok) {
+      db.prepare('delete from email_codes where email = ?').run(account.email)
+      return bad(res, 'Не удалось отправить письмо с кодом. Попробуйте позже.', 502, { field: 'email' })
+    }
+    res.json({ pending: true, email: account.email })
+  }
+  // Без проверки почты и без писем всё синхронно (так работают тесты с подменённым express)
+  if (!mxCheckEnabled() && !mailProvider()) return createAccount(res, account)
+  finish().catch((e) => {
+    console.error('[register]', e?.message || e)
+    bad(res, 'Что-то пошло не так', 500)
+  })
+})
+app.post('/api/register/confirm', (req, res) => {
+  const r = checkEmailCode(req.body?.email, req.body?.code)
+  if (r.error) return bad(res, r.error, r.status, { field: r.field || 'code' })
+  const a = r.payload
+  if (db.prepare('select 1 from users where email = ?').get(a.email))
+    return bad(res, 'Такая почта уже зарегистрирована', 409, { field: 'email' })
+  if (phoneTaken(a.phone)) return bad(res, 'Этот номер уже зарегистрирован', 409, { field: 'phone' })
+  createAccount(res, { ...a, emailVerified: true })
+})
+
+// ---------- вход через Google и Telegram (server/identity.js) ----------
+const authBack = (res, hash) => res.redirect(302, '/auth#' + new URLSearchParams(hash))
+app.get('/api/auth/:provider/start', (req, res) => {
+  const name = req.params.provider
+  if (!PROVIDERS[name] || !providerOn(name)) return authBack(res, { authError: 'Этот способ входа не настроен' })
+  const url = authorizeUrl(name, req, { ticket: req.query?.ticket })
+  if (!url)
+    return res.redirect(302, '/profile#' + new URLSearchParams({ linkError: 'Ссылка устарела, попробуйте ещё раз' }))
+  res.redirect(302, url)
+})
+app.get('/api/auth/:provider/callback', async (req, res) => {
+  const name = req.params.provider
+  if (!PROVIDERS[name]) return authBack(res, { authError: 'Неизвестный способ входа' })
+  if (req.query?.error) return authBack(res, { authError: 'Вход отменён' })
+  let result
+  try {
+    result = await finishAuthorize(name, req.query || {})
+  } catch (e) {
+    console.error(`[auth] ${name}:`, e?.message || e)
+    return authBack(res, { authError: 'Не получилось войти. Попробуйте ещё раз.' })
+  }
+  const who = name === 'google' ? userFromGoogle(result.claims) : userFromTelegram(result.claims, result.linkUid)
+  if (result.linkUid) {
+    const hash = who.error ? { linkError: who.error } : { linked: who.phoneVerified ? 'phone' : 'telegram' }
+    return res.redirect(302, '/profile#' + new URLSearchParams(hash))
+  }
+  if (who.error) return authBack(res, { authError: who.error })
+  authBack(res, { login: issueLoginCode(who.uid) })
+})
+app.post('/api/auth/exchange', (req, res) => {
+  const r = redeemLoginCode(req.body?.code)
+  if (!r) return bad(res, 'Ссылка для входа устарела, войдите ещё раз', 401)
+  res.json({ token: r.token, user: publicUser(db.prepare('select * from users where id = ?').get(r.uid)) })
+})
+// Привязать Telegram и подтвердить номер из профиля: ссылка с одноразовым билетом вместо токена
+app.post('/api/auth/telegram/link', auth, (req, res) => {
+  if (!providerOn('telegram')) return bad(res, 'Вход через Telegram не настроен', 503)
+  res.json({ url: '/api/auth/telegram/start?ticket=' + issueLinkTicket(req.user.id) })
 })
 
 app.post('/api/login', (req, res) => {
   const { email, password } = req.body || {}
   const u = db.prepare('select * from users where email = ?').get(typeof email === 'string' ? email.trim() : '')
-  if (!u || !bcrypt.compareSync(typeof password === 'string' ? password : '', u.pass_hash))
+  // У аккаунтов из Google и Telegram пароля нет (pass_hash пустой): по паролю в них не войти
+  if (!u || !u.pass_hash || !bcrypt.compareSync(typeof password === 'string' ? password : '', u.pass_hash))
     return bad(res, 'Неверная почта или пароль')
   const token = newToken()
   db.prepare('insert into sessions (token, user_id) values (?,?)').run(token, u.id)
@@ -172,6 +276,11 @@ app.patch('/api/me', auth, (req, res) => {
     return bad(res, 'До 20 желаний, ссылки только http/https', 400, { field: 'wishItems' })
   if (b.avatar !== undefined && !validAvatar(b.avatar))
     return bad(res, 'Некорректная аватарка', 400, { field: 'avatar' })
+  const phoneChanged = typeof b.phone === 'string' && normalizePhone(b.phone) !== normalizePhone(u.phone)
+  if (phoneChanged && b.phone.trim() && !phoneValid(b.phone))
+    return bad(res, 'Проверьте номер телефона', 400, { field: 'phone' })
+  if (phoneChanged && phoneTaken(b.phone, u.id))
+    return bad(res, 'Этот номер уже привязан к другому аккаунту', 409, { field: 'phone' })
   const next = {
     name: b.name?.trim() || u.name,
     phone: typeof b.phone === 'string' ? b.phone : u.phone,
@@ -184,12 +293,14 @@ app.patch('/api/me', auth, (req, res) => {
     quiz_done: b.quizDone ? 1 : u.quiz_done,
     dont_gift: b.dontGift ?? u.dont_gift,
     sizes: b.sizes === undefined ? u.sizes : JSON.stringify(sizesOf({ sizes: JSON.stringify(b.sizes) })),
+    // Новый номер не подтверждён, пока его не подтвердят через Telegram
+    phone_verified: phoneChanged ? 0 : u.phone_verified,
   }
   db.transaction(() => {
     db.prepare(
       `update users set name=@name, phone=@phone, address=@address, show_address=@show_address, avatar=@avatar,
-       likes=@likes, dislikes=@dislikes, wish_note=@wish_note, quiz_done=@quiz_done, dont_gift=@dont_gift, sizes=@sizes
-       where id=@id`,
+       likes=@likes, dislikes=@dislikes, wish_note=@wish_note, quiz_done=@quiz_done, dont_gift=@dont_gift, sizes=@sizes,
+       phone_verified=@phone_verified where id=@id`,
     ).run({ ...next, id: u.id })
     if (b.wishItems !== undefined) {
       db.prepare('delete from wish_items where user_id = ?').run(u.id)

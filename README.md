@@ -101,6 +101,15 @@ npm run dev
 - Gifto Business (демо): группы на 50–200 человек, у обычных групп лимит 49. В продакшене демо включается переменной `GIFTO_BUSINESS_DEMO=1`.
 - Раскрыть все пары организатор может только когда согласились все участники.
 
+## Вход и проверка почты и телефона
+
+`server/identity.js`, `server/mail.js`. Всё включается переменными, без них регистрация по почте и паролю работает как раньше. Пошагово: [docs/deploy-railway.md](docs/deploy-railway.md), раздел 7.
+
+- Почта: при регистрации проверяем, что у домена есть почтовый сервер (MX). С `RESEND_API_KEY` и `MAIL_FROM` аккаунт создаётся только после 6-значного кода из письма: `POST /api/register` отвечает `{ pending: true }`, затем `POST /api/register/confirm { email, code }`. Brevo тоже поддержан (`BREVO_API_KEY`). Отключить проверку домена локально: `EMAIL_MX_CHECK=0`.
+- Телефон: один номер на один аккаунт (`8 701…` и `+7 701…` считаются одним номером). Подтверждённый номер приходит из входа через Telegram.
+- Google и Telegram: OpenID Connect с PKCE через редирект (`/api/auth/google/start`, `/api/auth/telegram/start`). Сервер проверяет подпись `id_token` по ключам провайдера, затем отдаёт фронту одноразовый код `/auth#login=…`, который меняется на токен в `POST /api/auth/exchange`. Привязка Telegram из профиля: `POST /api/auth/telegram/link`.
+- `GET /api/health` сообщает, какие способы включены: `auth: { google, telegram, emailCode }`.
+
 ## Деплой на Railway
 
 Один сервис: `npm run build` собирает фронт в `dist`, `npm start` запускает Express, он отдаёт и API, и фронт. База SQLite лежит на томе Railway. Пошагово: [docs/deploy-railway.md](docs/deploy-railway.md).

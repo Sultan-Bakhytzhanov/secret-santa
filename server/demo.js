@@ -55,8 +55,8 @@ export function insertDemo() {
       ([name, phone, email, address, avatar, likes, dislikes, note]) =>
         db
           .prepare(
-            `insert into users (name, phone, email, address, avatar, pass_hash, likes, dislikes, wish_note, quiz_done)
-      values (?,?,?,?,?,?,?,?,?,1)`,
+            `insert into users (name, phone, email, address, avatar, pass_hash, likes, dislikes, wish_note, quiz_done, email_verified)
+      values (?,?,?,?,?,?,?,?,?,1,1)`,
           )
           .run(name, phone, email, address, avatar, hash, JSON.stringify(likes), JSON.stringify(dislikes), note)
           .lastInsertRowid,

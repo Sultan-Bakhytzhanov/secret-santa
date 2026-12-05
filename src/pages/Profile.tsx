@@ -1,6 +1,7 @@
 import { useLanguage } from '../language'
 import { translate, locale } from '../language'
 import { useState, useEffect } from 'react'
+import { tr } from '../language'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, token, type User, type Group } from '../api'
 import { useUser } from '../App'
@@ -18,6 +19,41 @@ export default function Profile() {
   // Выбор аватарки скрыт, открывается кнопкой с карандашом у портрета
   const [pickAvatar, setPickAvatar] = useState(false)
   const [confirmDel, setConfirmDel] = useState(false)
+  // Подтверждение номера через Telegram: сервер возвращает сюда с #linked=phone или #linkError=…
+  const [tgLogin, setTgLogin] = useState(false)
+  const [phoneNote, setPhoneNote] = useState('')
+  useEffect(() => {
+    fetch('/api/health')
+      .then((r) => r.json())
+      .then((h) => setTgLogin(!!h.auth?.telegram))
+      .catch(() => {})
+    const h = new URLSearchParams(window.location.hash.slice(1))
+    if (!h.has('linked') && !h.has('linkError')) return
+    window.history.replaceState(null, '', window.location.pathname)
+    if (h.get('linkError')) setPhoneNote(h.get('linkError')!)
+    else
+      setPhoneNote(
+        h.get('linked') === 'phone'
+          ? tr('Номер подтверждён через Telegram', 'Нөмір Telegram арқылы расталды', 'Phone confirmed via Telegram')
+          : tr(
+              'Telegram привязан, но номером не поделились',
+              'Telegram байланды, бірақ нөмір берілмеді',
+              'Telegram linked, but the phone was not shared',
+            ),
+      )
+    api<User>('/me')
+      .then(setUser)
+      .catch(() => {})
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  async function confirmPhone() {
+    try {
+      const r = await api<{ url: string }>('/auth/telegram/link', 'POST')
+      window.location.href = r.url
+    } catch (e) {
+      setPhoneNote((e as Error).message)
+    }
+  }
   const [rooms, setRooms] = useState<(Group & { recipientName: string | null })[]>([])
   useEffect(() => {
     api<(Group & { recipientName: string | null })[]>('/groups')
@@ -176,6 +212,24 @@ export default function Profile() {
           </div>
           {Row({ label: translate('Имя'), k: 'name' })}
           {Row({ label: translate('Телефон'), k: 'phone', type: 'tel' })}
+          {!edit && (user.phoneVerified || tgLogin || phoneNote) && (
+            <div className="profile-phone-check">
+              {user.phoneVerified ? (
+                <span className="verified-mark">✓ {tr('Номер подтверждён', 'Нөмір расталды', 'Phone confirmed')}</span>
+              ) : (
+                tgLogin && (
+                  <button className="link" onClick={confirmPhone}>
+                    {tr(
+                      'Подтвердить номер через Telegram',
+                      'Нөмірді Telegram арқылы растау',
+                      'Confirm phone via Telegram',
+                    )}
+                  </button>
+                )
+              )}
+              {phoneNote && <span className="muted small">{phoneNote}</span>}
+            </div>
+          )}
           {Row({ label: translate('Адрес'), k: 'address' })}
           {edit && (
             <div className="pad">

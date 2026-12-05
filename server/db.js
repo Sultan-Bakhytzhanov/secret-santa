@@ -237,3 +237,20 @@ create table if not exists contributions(collection_id integer references collec
 create table if not exists moments(id integer primary key,group_id integer references groups(id) on delete cascade,user_id integer references users(id) on delete cascade,body text not null,photo text not null default '',created_at text not null default(datetime('now')));
 create table if not exists moment_comments(id integer primary key,post_id integer references moments(id) on delete cascade,user_id integer references users(id) on delete cascade,body text not null);
 create table if not exists moment_reactions(post_id integer references moments(id) on delete cascade,user_id integer references users(id) on delete cascade,kind integer not null,primary key(post_id,user_id,kind));`)
+
+// ---------- подтверждение почты и телефона, вход через Google и Telegram (server/identity.js) ----------
+for (const [column, definition] of [
+  ['email_verified', 'integer not null default 0'],
+  ['phone_verified', 'integer not null default 0'],
+  ['google_sub', 'text'],
+  ['telegram_id', 'text'],
+]) {
+  if (!hasColumn('users', column)) db.exec(`alter table users add column ${column} ${definition}`)
+}
+db.exec(`
+create unique index if not exists users_google on users(google_sub) where google_sub is not null;
+create unique index if not exists users_telegram on users(telegram_id) where telegram_id is not null;
+create table if not exists email_codes (email text primary key collate nocase, code_hash text not null, payload text not null, attempts integer not null default 0, expires_at integer not null, sent_at integer not null);
+`)
+// Демо-аккаунты считаем подтверждёнными
+db.exec("update users set email_verified = 1 where email like '%@demo.kz' and email_verified = 0")

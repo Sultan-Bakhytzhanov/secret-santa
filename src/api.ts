@@ -13,6 +13,10 @@ export type User = {
   wishNote: string
   wishItems: WishItem[]
   quizDone: boolean
+  emailVerified?: boolean
+  phoneVerified?: boolean
+  telegramLinked?: boolean
+  googleLinked?: boolean
 }
 export type Group = {
   id: number
@@ -104,3 +108,6 @@ export const fmtMoney = (n: number | null, min?: number | null) =>
   n === null
     ? translate('без лимита')
     : (min == null ? translate('до ') : min.toLocaleString(locale()) + '–') + n.toLocaleString(locale()) + ' ₸'
+
+// Какие способы входа включены на сервере (GET /api/health)
+export type AuthOptions = { google: boolean; telegram: boolean; emailCode: boolean }

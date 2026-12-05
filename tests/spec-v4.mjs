@@ -14,7 +14,7 @@ const dataDir = mkdtempSync(join(tmpdir(), 'santa-spec-'))
 const port = 3900 + Math.floor(Math.random() * 90)
 const base = `http://127.0.0.1:${port}/api`
 const server = spawn(process.execPath, [join(root, 'server/index.js')], {
-  env: { ...process.env, DATA_DIR: dataDir, PORT: String(port) },
+  env: { ...process.env, DATA_DIR: dataDir, PORT: String(port), EMAIL_MX_CHECK: '0' },
   stdio: ['ignore', 'pipe', 'inherit'],
 })
 
