@@ -2,6 +2,7 @@
 import crypto from 'node:crypto'
 import { db } from './db.js'
 import { groupChanged, notificationsChanged } from './events.js'
+import { queueTelegram } from './tg-notify.js'
 
 // ---------- ошибки в формате спецификации: { error, code, field?, details? } ----------
 const CODES = {
@@ -96,6 +97,7 @@ export const publicUser = (u) => ({
   dontGift: u.dont_gift ?? '',
   sizes: sizesOf(u),
   telegramLinked: !!u.telegram_id,
+  tgNotify: !!u.telegram_id && !!u.tg_notify,
 })
 
 // ---------- авторизация ----------
@@ -216,15 +218,13 @@ export function checkGroupFields(b, current = null) {
 }
 
 // ---------- уведомления ----------
-export function notify(uid, gid, body, kind = 'info', link = '') {
-  db.prepare('insert into notifications (user_id, group_id, body, kind, link) values (?,?,?,?,?)').run(
-    uid,
-    gid,
-    body,
-    kind,
-    link || (gid ? '/g/' + gid : ''),
-  )
+// push: false — только в колокольчик, без копии в Telegram
+export function notify(uid, gid, body, kind = 'info', link = '', { push = true } = {}) {
+  const r = db
+    .prepare('insert into notifications (user_id, group_id, body, kind, link) values (?,?,?,?,?)')
+    .run(uid, gid, body, kind, link || (gid ? '/g/' + gid : ''))
   notificationsChanged(uid)
+  if (push) queueTelegram(uid, r.lastInsertRowid)
 }
 
 // ---------- жеребьёвка ----------

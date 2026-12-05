@@ -11,6 +11,7 @@ import { db } from './db.js'
 const clients = new Map() // userId -> Set<res>
 const PING_MS = 25000
 
+export const isOnline = (uid) => !!clients.get(uid)?.size
 export const onlineCount = () => [...clients.values()].reduce((n, s) => n + s.size, 0)
 
 export function subscribe(uid, req, res) {

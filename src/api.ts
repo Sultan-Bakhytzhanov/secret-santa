@@ -16,6 +16,7 @@ export type User = {
   emailVerified?: boolean
   phoneVerified?: boolean
   telegramLinked?: boolean
+  tgNotify?: boolean
   googleLinked?: boolean
 }
 export type Group = {

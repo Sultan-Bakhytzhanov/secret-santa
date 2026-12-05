@@ -244,6 +244,8 @@ for (const [column, definition] of [
   ['phone_verified', 'integer not null default 0'],
   ['google_sub', 'text'],
   ['telegram_id', 'text'],
+  // Уведомления в Telegram (server/tg-notify.js): включены по умолчанию, работают, когда есть telegram_id
+  ['tg_notify', 'integer not null default 1'],
 ]) {
   if (!hasColumn('users', column)) db.exec(`alter table users add column ${column} ${definition}`)
 }

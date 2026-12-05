@@ -23,6 +23,7 @@ try {
     'support.js',
     'identity.js',
     'mail.js',
+    'tg-notify.js',
   ])
     copyFileSync(join(root, 'server', f), join(tmp, 'server', f))
   copyFileSync(join(root, 'tests/fake-express.mjs'), join(tmp, 'server/fake-express.js'))
@@ -36,7 +37,7 @@ try {
   const r = spawnSync(process.execPath, [join(tmp, 'cases.mjs')], {
     cwd: tmp,
     stdio: 'inherit',
-    env: { ...process.env, EMAIL_MX_CHECK: '0' },
+    env: { ...process.env, EMAIL_MX_CHECK: '0', TG_NOTIFY_DELAY_MS: '600000' },
   })
   process.exitCode = r.status ?? 1
 } finally {

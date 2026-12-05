@@ -287,12 +287,14 @@ export async function loadBotInfo(opts) {
 // просит поделиться контактом и сохраняет номер, только если контакт принадлежит самому отправителю
 const phoneCodes = new Map() // code -> { uid, exp }
 const awaitingContact = new Map() // telegram user id -> { uid, exp }
-export function issuePhoneLink(uid) {
+export function issuePhoneLink(uid, purpose = 'phone') {
   sweep(phoneCodes)
   const code = crypto.randomBytes(12).toString('base64url') // в /start можно до 64 символов [A-Za-z0-9_-]
-  phoneCodes.set(code, { uid, exp: Date.now() + 15 * 60_000 })
+  phoneCodes.set(code, { uid, exp: Date.now() + 15 * 60_000, purpose })
   return bot ? `https://t.me/${bot.username}?start=${code}` : null
 }
+// Подключить уведомления в Telegram: та же ссылка, бот просто привязывает этот Telegram к аккаунту
+export const issueNotifyLink = (uid) => issuePhoneLink(uid, 'notify')
 
 const say = (chatId, text, extra = {}, opts) => callTelegram('sendMessage', { chat_id: chatId, text, ...extra }, opts)
 const CONTACT_KEYBOARD = {
@@ -309,6 +311,19 @@ export async function handlePrivateMessage(m, opts) {
   const from = m.from
   if (!from || from.is_bot) return 'skip'
   const tid = String(from.id)
+  // /stop: выключить уведомления в Telegram (включить снова можно в профиле)
+  if (/^\/stop(?:@\w+)?\b/.test(m.text || '')) {
+    const off = db.prepare('update users set tg_notify = 0 where telegram_id = ?').run(tid).changes
+    await say(
+      m.chat.id,
+      off
+        ? 'Уведомления в Telegram выключены. Включить снова можно в профиле Gifto.'
+        : 'Этот Telegram не привязан к аккаунту Gifto.',
+      NO_KEYBOARD,
+      opts,
+    )
+    return off ? 'stopped' : 'hello'
+  }
   const start = (m.text || '').match(/^\/start(?:@\w+)?(?:\s+(\S+))?/)
   if (start) {
     const code = start[1]
@@ -316,7 +331,7 @@ export async function handlePrivateMessage(m, opts) {
     if (!link || link.exp < Date.now()) {
       await say(
         m.chat.id,
-        'Здравствуйте! Это бот Gifto. Чтобы подтвердить номер, откройте профиль на сайте и нажмите «Подтвердить номер через Telegram».',
+        'Здравствуйте! Это бот Gifto. Чтобы получать сюда уведомления или подтвердить номер, откройте профиль на сайте и нажмите нужную кнопку.',
         NO_KEYBOARD,
         opts,
       )
@@ -327,6 +342,16 @@ export async function handlePrivateMessage(m, opts) {
     if (other) {
       await say(m.chat.id, 'Этот Telegram уже привязан к другому аккаунту Gifto.', NO_KEYBOARD, opts)
       return 'taken'
+    }
+    if (link.purpose === 'notify') {
+      db.prepare('update users set telegram_id = ?, tg_notify = 1 where id = ?').run(tid, link.uid)
+      await say(
+        m.chat.id,
+        'Готово! Уведомления Gifto будут приходить сюда. Выключить: /stop или переключатель в профиле.',
+        NO_KEYBOARD,
+        opts,
+      )
+      return 'notify-on'
     }
     sweep(awaitingContact)
     awaitingContact.set(tid, { uid: link.uid, exp: Date.now() + 15 * 60_000 })
@@ -362,7 +387,7 @@ export async function handlePrivateMessage(m, opts) {
     }
     awaitingContact.delete(tid)
     db.prepare('update users set phone = ?, phone_verified = 1, telegram_id = ? where id = ?').run(phone, tid, wait.uid)
-    notify(wait.uid, null, 'Номер телефона подтверждён через Telegram', 'info', '/profile')
+    notify(wait.uid, null, 'Номер телефона подтверждён через Telegram', 'info', '/profile', { push: false })
     await say(m.chat.id, `Готово! Номер ${phone} подтверждён. Можно вернуться в Gifto.`, NO_KEYBOARD, opts)
     return 'verified'
   }

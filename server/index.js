@@ -42,6 +42,7 @@ import {
   checkEmailCode,
   finishAuthorize,
   issuePhoneLink,
+  issueNotifyLink,
   verifyTelegramWidget,
   botInfo,
   loadBotInfo,
@@ -58,6 +59,7 @@ import {
   userFromTelegram,
 } from './identity.js'
 import { codeMail, mailProvider, sendMail } from './mail.js'
+import { flushAll } from './tg-notify.js'
 import { userWrites, supportHistory, markSupportSeen, startSupportBot, stopSupportBot } from './support.js'
 import { subscribe, chatChanged, groupChanged, notificationsChanged, issueTicket, redeemTicket, closeAllStreams } from './events.js'
 
@@ -218,6 +220,13 @@ app.post('/api/auth/telegram/link', auth, (req, res) => {
   res.json({ url })
 })
 
+// Уведомления в Telegram для тех, кто вошёл по почте: ссылка на бота, бот привязывает этот Telegram
+app.post('/api/telegram/notify-link', auth, (req, res) => {
+  const url = issueNotifyLink(req.user.id)
+  if (!url) return bad(res, 'Бот Telegram не настроен', 503)
+  res.json({ url })
+})
+
 app.post('/api/login', (req, res) => {
   const { email, password } = req.body || {}
   const u = db.prepare('select * from users where email = ?').get(typeof email === 'string' ? email.trim() : '')
@@ -284,6 +293,8 @@ app.patch('/api/me', auth, (req, res) => {
     return bad(res, 'До 20 желаний, ссылки только http/https', 400, { field: 'wishItems' })
   if (b.avatar !== undefined && !validAvatar(b.avatar))
     return bad(res, 'Некорректная аватарка', 400, { field: 'avatar' })
+  if (b.tgNotify !== undefined && typeof b.tgNotify !== 'boolean')
+    return bad(res, 'tgNotify: true или false', 400, { field: 'tgNotify' })
   const phoneChanged = typeof b.phone === 'string' && normalizePhone(b.phone) !== normalizePhone(u.phone)
   if (phoneChanged && b.phone.trim() && !phoneValid(b.phone))
     return bad(res, 'Проверьте номер телефона', 400, { field: 'phone' })
@@ -303,12 +314,13 @@ app.patch('/api/me', auth, (req, res) => {
     sizes: b.sizes === undefined ? u.sizes : JSON.stringify(sizesOf({ sizes: JSON.stringify(b.sizes) })),
     // Новый номер не подтверждён, пока его не подтвердят через Telegram
     phone_verified: phoneChanged ? 0 : u.phone_verified,
+    tg_notify: b.tgNotify === undefined ? u.tg_notify : b.tgNotify ? 1 : 0,
   }
   db.transaction(() => {
     db.prepare(
       `update users set name=@name, phone=@phone, address=@address, show_address=@show_address, avatar=@avatar,
        likes=@likes, dislikes=@dislikes, wish_note=@wish_note, quiz_done=@quiz_done, dont_gift=@dont_gift, sizes=@sizes,
-       phone_verified=@phone_verified where id=@id`,
+       phone_verified=@phone_verified, tg_notify=@tg_notify where id=@id`,
     ).run({ ...next, id: u.id })
     if (b.wishItems !== undefined) {
       db.prepare('delete from wish_items where user_id = ?').run(u.id)
@@ -1044,6 +1056,8 @@ function shutdown(signal) {
   stopping = true
   console.log(`[server] ${signal}: останавливаюсь`)
   stopSupportBot()
+  // Уведомления, которые ждали склейки, отправляем сразу, иначе они пропадут
+  const flushing = flushAll().catch(() => {})
   closeAllStreams()
   const finish = () => {
     try {
@@ -1053,8 +1067,9 @@ function shutdown(signal) {
   }
   // Запросы в работе получают до 5 секунд, потом выходим всё равно
   setTimeout(finish, 5000).unref()
-  server.close(finish)
+  const closed = new Promise((r) => server.close(r))
   server.closeIdleConnections?.()
+  Promise.all([flushing, closed]).then(finish)
 }
 process.on('SIGTERM', () => shutdown('SIGTERM'))
 process.on('SIGINT', () => shutdown('SIGINT'))

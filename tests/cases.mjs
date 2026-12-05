@@ -458,10 +458,13 @@ console.log('PASS: business cap and entitlement, contributions, memories and una
 
   // Подтверждение номера через бота: /start <код>, затем свой контакт
   const sent = []
+  let tgFail = null // { status, description } — ответ Telegram с ошибкой для следующих вызовов sendMessage
   globalThis.fetch = async (url, opts = {}) => {
     const method = url.split('/').pop()
     const body = opts.body ? JSON.parse(opts.body) : {}
     sent.push({ method, body })
+    if (tgFail && method === 'sendMessage')
+      return { ok: false, status: tgFail.status, json: async () => ({ ok: false, description: tgFail.description }) }
     return {
       ok: true,
       json: async () => ({
@@ -522,13 +525,84 @@ console.log('PASS: business cap and entitlement, contributions, memories and una
   )
   const code9 = call('post', '/api/auth/telegram/link', T[9]).data.url.split('start=')[1]
   assert.equal(await botUpdate({ message: pm(888, { text: '/start ' + code9 }) }), 'taken')
+
+  // Уведомления в Telegram: копия колокольчика в личку, склейка, кнопка на сайт, онлайн, прочитанные, 403
+  {
+    const tgn = await import('./server/tg-notify.js')
+    const { notify } = await import('./server/lib.js')
+    const ev = await import('./server/events.js')
+    process.env.PUBLIC_URL = 'https://gifto.test'
+    const uid6 = users[6].user.id
+    const last = () => sent.filter((x) => x.method === 'sendMessage').at(-1)?.body
+    assert.equal(call('get', '/api/me', T[6]).data.tgNotify, true) // привязан через номер — включено по умолчанию
+    notify(uid6, null, 'Тайный Санта написал вам', 'new_message', '/chats')
+    assert.equal(await tgn.flush(uid6), 'sent')
+    assert.equal(last().chat_id, '888')
+    assert.match(last().text, /💬 Тайный Санта написал вам/)
+    assert.equal(last().reply_markup.inline_keyboard[0][0].url, 'https://gifto.test/chats')
+    // Несколько за время ожидания — одно сообщение
+    notify(uid6, null, 'Тайный Санта написал вам', 'new_message', '/chats')
+    notify(uid6, null, 'Поддержка ответила: <привет>', 'support', '/support')
+    const before = sent.length
+    assert.equal(await tgn.flush(uid6), 'sent')
+    assert.equal(sent.length, before + 1)
+    assert.match(last().text, /^<b>Gifto: 2 новых уведомления<\/b>/)
+    assert.match(last().text, /&lt;привет&gt;/)
+    assert.equal(last().reply_markup.inline_keyboard[0][0].url, 'https://gifto.test/notifications')
+    // Прочитал на сайте до отправки — не шлём
+    notify(uid6, null, 'x', 'info', '/')
+    db.prepare('update notifications set seen = 1 where user_id = ?').run(uid6)
+    assert.equal(await tgn.flush(uid6), 'seen')
+    // Сайт открыт (есть поток SSE) — не шлём
+    const fakeReq = { on: (e, f) => (fakeReq.close = f) }
+    ev.subscribe(uid6, fakeReq, { writeHead() {}, write() {} })
+    notify(uid6, null, 'y', 'info', '/')
+    assert.equal(await tgn.flush(uid6), 'online')
+    fakeReq.close()
+    // Номер подтверждён — только в колокольчик
+    assert.equal(await tgn.flush(uid6), 'none')
+    // Выключил в профиле — не ставим в очередь
+    assert.equal(call('patch', '/api/me', T[6], { tgNotify: false }).data.tgNotify, false)
+    notify(uid6, null, 'z', 'info', '/')
+    assert.equal(await tgn.flush(uid6), 'none')
+    assert.equal(call('patch', '/api/me', T[6], { tgNotify: 'yes' }).status, 400)
+    assert.equal(call('patch', '/api/me', T[6], { tgNotify: true }).data.tgNotify, true)
+    // Пользователь заблокировал бота: 403 выключает уведомления, но Telegram остаётся привязан
+    tgFail = { status: 403, description: 'Forbidden: bot was blocked by the user' }
+    notify(uid6, null, 'w', 'info', '/')
+    assert.equal(await tgn.flush(uid6), 'blocked')
+    tgFail = null
+    const after403 = call('get', '/api/me', T[6]).data
+    assert.deepEqual([after403.tgNotify, after403.telegramLinked], [false, true])
+    // /stop в боте выключает
+    call('patch', '/api/me', T[6], { tgNotify: true })
+    assert.equal(await botUpdate({ message: pm(888, { text: '/stop' }) }), 'stopped')
+    assert.equal(call('get', '/api/me', T[6]).data.tgNotify, false)
+    // Вход по почте: подключить бота ссылкой из профиля
+    assert.equal(call('get', '/api/me', T[9]).data.tgNotify, false)
+    const nl = call('post', '/api/telegram/notify-link', T[9]).data.url.split('start=')[1]
+    assert.equal(await botUpdate({ message: pm(890, { text: '/start ' + nl }) }), 'notify-on')
+    const me9 = call('get', '/api/me', T[9]).data
+    assert.deepEqual([me9.telegramLinked, me9.tgNotify], [true, true])
+    notify(users[9].user.id, null, 'Жеребьёвка прошла', 'draw_done', '/g/1')
+    assert.equal(await tgn.flush(users[9].user.id), 'sent')
+    assert.equal(last().chat_id, '890')
+    assert.match(last().text, /^🎁 /)
+    // Чужой Telegram ссылкой не привязать
+    const nl8 = call('post', '/api/telegram/notify-link', T[8]).data.url.split('start=')[1]
+    assert.equal(await botUpdate({ message: pm(890, { text: '/start ' + nl8 }) }), 'taken')
+    // Без публичного адреса кнопку не ставим
+    delete process.env.PUBLIC_URL
+    assert.equal(tgn.buildMessage([{ body: 'a', kind: 'info', link: '/' }]).extra.reply_markup, undefined)
+    tgn.dropPending()
+  }
   delete process.env.TELEGRAM_BOT_TOKEN
 
   for (const k of ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET']) delete process.env[k]
   assert.match(call('get', '/api/auth/google/start', '').redirect(), /authError/)
   globalThis.fetch = realFetch
   console.log(
-    'PASS: email code registration, phone uniqueness, Google sign-in with JWKS, Telegram widget, phone via bot',
+    'PASS: email code registration, phone uniqueness, Google sign-in with JWKS, Telegram widget, phone via bot, Telegram notifications',
   )
 }
 db.close()

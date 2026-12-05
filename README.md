@@ -109,6 +109,7 @@ npm run dev
 - Телефон: один номер на один аккаунт (`8 701…` и `+7 701…` считаются одним номером). Подтверждение: профиль → `POST /api/auth/telegram/link` даёт ссылку `t.me/<бот>?start=<код>`, бот просит «Поделиться номером» и принимает только собственный контакт отправителя.
 - Google: OpenID Connect с PKCE через редирект (`/api/auth/google/start`), подпись `id_token` проверяется по ключам Google. После входа фронт получает одноразовый код `/auth#login=…` и меняет его на токен в `POST /api/auth/exchange`.
 - Telegram: классический Login Widget, данные приходят на `/api/auth/telegram/widget`, подпись проверяется токеном бота. Домен сайта задаётся у бота в @BotFather → Domain.
+- Уведомления в Telegram (`server/tg-notify.js`): копия колокольчика в личку бота тем, у кого привязан Telegram и включён `tgNotify` (`PATCH /api/me { tgNotify }`, подключить по почте: `POST /api/telegram/notify-link`). Склейка за 30 с (`TG_NOTIFY_DELAY_MS`), не шлём прочитанное и тем, у кого открыт сайт (SSE), очередь ~20 сообщений в секунду, 429 ждём, 403 выключает уведомления. `/stop` в боте выключает.
 - `GET /api/health` сообщает, какие способы включены: `auth: { google, telegram, telegramBot, emailCode }`.
 
 ## Деплой на Railway

@@ -338,6 +338,8 @@ function TelegramWidget({ bot }: { bot: string }) {
     s.setAttribute('data-size', 'large')
     s.setAttribute('data-radius', '14')
     s.setAttribute('data-userpic', 'false')
+    // Разрешить боту писать в личку: туда приходят уведомления
+    s.setAttribute('data-request-access', 'write')
     s.setAttribute('data-lang', 'ru')
     s.setAttribute('data-auth-url', window.location.origin + '/api/auth/telegram/widget')
     el.appendChild(s)

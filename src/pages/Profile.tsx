@@ -57,6 +57,27 @@ export default function Profile() {
       setPhoneNote((e as Error).message)
     }
   }
+  // Уведомления в Telegram. Telegram уже привязан (вход или номер через бота): просто переключатель.
+  // Не привязан: открываем бота по ссылке с кодом, бот привязывает этот Telegram и включает уведомления
+  const [tgNote, setTgNote] = useState('')
+  async function linkTelegramNotify() {
+    const w = window.open('', '_blank')
+    try {
+      const r = await api<{ url: string }>('/telegram/notify-link', 'POST')
+      if (w) w.location.href = r.url
+      else window.location.href = r.url
+      setTgNote(
+        tr(
+          'Откройте бота в Telegram и нажмите «Старт», затем вернитесь сюда',
+          'Telegram-дағы ботты ашып, «Бастау» басыңыз, содан кейін осында оралыңыз',
+          'Open the bot in Telegram, press Start, then come back here',
+        ),
+      )
+    } catch (e) {
+      w?.close()
+      setTgNote((e as Error).message)
+    }
+  }
   const [rooms, setRooms] = useState<(Group & { recipientName: string | null })[]>([])
   useEffect(() => {
     api<(Group & { recipientName: string | null })[]>('/groups')
@@ -254,6 +275,34 @@ export default function Profile() {
               onClick={() => patch({ showAddress: !user.showAddress })}
             />
           </div>
+          {(user.telegramLinked || tgLogin) && (
+            <div className="row">
+              <div className="grow">
+                <span>{tr('Уведомления в Telegram', 'Telegram-дағы хабарламалар', 'Telegram notifications')}</span>
+                <span className="muted small">
+                  {tgNote ||
+                    (user.telegramLinked
+                      ? tr(
+                          'Жеребьёвка, сообщения в чатах и ответы поддержки придут от бота, когда сайт закрыт',
+                          'Жеребе, чат хабарлары және қолдау жауаптары сайт жабық кезде боттан келеді',
+                          'Draws, chat messages and support replies come from the bot while the site is closed',
+                        )
+                      : tr(
+                          'Подключите бота, чтобы не пропустить жеребьёвку и сообщения',
+                          'Жеребе мен хабарламаларды өткізіп алмау үшін ботты қосыңыз',
+                          'Connect the bot so you do not miss draws and messages',
+                        ))}
+                </span>
+              </div>
+              <button
+                className="switch"
+                role="switch"
+                aria-checked={!!user.tgNotify}
+                aria-label={tr('Уведомления в Telegram', 'Telegram-дағы хабарламалар', 'Telegram notifications')}
+                onClick={() => (user.telegramLinked ? patch({ tgNotify: !user.tgNotify }) : linkTelegramNotify())}
+              />
+            </div>
+          )}
         </section>
         <div className="profile-menu">
           <Link className="row wishlist-link profile-menu-row" to={user.quizDone ? '/wishlist' : '/quiz?from=profile'}>
