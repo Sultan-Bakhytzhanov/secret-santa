@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, fmtDate, fmtMoney, type GroupFull } from '../api'
 import { Avatar, Header, Icon, ICONS, TabBar } from '../components/ui'
+import { MomentsLink } from './Seasonal'
 import { CATEGORIES } from '../data'
 import { useUser } from '../App'
 import Countdown from '../components/Countdown'
@@ -148,6 +149,7 @@ export default function Group() {
         <section className="pad">
           <Countdown date={g.date} />
         </section>
+        <MomentsLink g={g} />
         {g.exchangeOpen && (
           <section className="pad">
             <div className="card stack exchange-card">
@@ -182,6 +184,28 @@ export default function Group() {
                     />
                     {translate(' Разрешить моему получателю узнать, кто его Санта')}
                   </label>
+                  <label className="row">
+                    <input
+                      type="checkbox"
+                      checked={!!g.groupRevealConsent}
+                      disabled={busy || g.groupRevealed}
+                      onChange={(e) => action('/exchange', 'PATCH', { groupRevealConsent: e.target.checked })}
+                    />
+                    {tr(
+                      'Разрешить показать мою пару всем участникам группы',
+                      'Менің жұбымды барлық топ мүшелеріне көрсетуге рұқсат беру',
+                      'Allow everyone in the group to see my pair',
+                    )}
+                  </label>
+                  {g.isOrganizer && g.groupRevealReady && !g.groupRevealed && (
+                    <button className="btn ghost block" disabled={busy} onClick={() => action('/reveal', 'POST')}>
+                      {tr(
+                        'Раскрыть все пары (все согласны)',
+                        'Барлық жұпты ашу (бәрі келісті)',
+                        'Reveal all pairs (everyone consented)',
+                      )}
+                    </button>
+                  )}
                   {g.santa ? (
                     <div className="row">
                       <Avatar name={g.santa.avatar} size={44} />
@@ -194,6 +218,11 @@ export default function Group() {
                     <p className="muted small">
                       {translate('Имя дарителя появится после получения подарка и его согласия.')}
                     </p>
+                  )}
+                  {g.groupRevealed && (
+                    <Link className="btn ghost block" to={'/g/' + g.id + '/reveal'}>
+                      {tr('Посмотреть раскрытые пары', 'Ашылған жұптарды көру', 'View revealed pairs')}
+                    </Link>
                   )}
                   <Link className="btn ghost block" to={'/chats?group=' + g.id + '&kind=santa'}>
                     {translate('Поблагодарить Санту')}

@@ -118,6 +118,8 @@ export const groupRow = (gid, uid) =>
 
 export const groupOut = (g, uid, v4 = false) => ({
   id: g.id,
+  corporate: !!g.corporate,
+  capacity: g.capacity ?? 49,
   name: g.name,
   budget: g.budget,
   budgetMin: g.budget_min,
@@ -267,7 +269,9 @@ export function clearDraw(gid) {
   db.prepare('delete from messages where group_id = ? and giver_id is not null').run(gid)
   db.prepare("delete from chat_reads where group_id = ? and thread in ('recipient','santa')").run(gid)
   db.prepare('delete from assignments where group_id = ?').run(gid)
-  db.prepare('update memberships set purchased = 0, received = 0, reveal_consent = 0 where group_id = ?').run(gid)
+  db.prepare(
+    'update memberships set purchased = 0, received = 0, reveal_consent = 0, group_reveal_consent = 0 where group_id = ?',
+  ).run(gid)
   groupChanged(gid)
 }
 

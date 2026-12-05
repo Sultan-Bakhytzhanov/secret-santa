@@ -310,8 +310,9 @@ export function registerSpecRoutes(app, { removeMember }) {
   app.post('/api/groups/:id/reveal', auth, groupAccess, organizer, (req, res) => {
     const g = req.group
     if (g.status !== 'drawn' || g.revealed_at) return bad(res, 'Раскрыть можно только после жеребьёвки и один раз', 409)
-    if (req.body?.force !== true && (!g.exchange_date || almatyNow().date < g.exchange_date))
-      return bad(res, 'День вручения ещё не настал', 409)
+    if (!g.exchange_date || almatyNow().date < g.exchange_date) return bad(res, 'День вручения ещё не настал', 409)
+    if (db.prepare('select count(*) n from memberships where group_id=? and group_reveal_consent=0').get(g.id).n)
+      return bad(res, 'Не все участники согласились на раскрытие', 409)
     db.transaction(() => {
       db.prepare("update groups set revealed_at = datetime('now') where id = ?").run(g.id)
       for (const uid of memberIds(g.id))
@@ -322,7 +323,13 @@ export function registerSpecRoutes(app, { removeMember }) {
 
   app.get('/api/groups/:id/reveal', auth, groupAccess, (req, res) => {
     const g = req.group
-    if (!g.revealed_at) return bad(res, 'Пары ещё не раскрыты', 409)
+    if (
+      !g.revealed_at ||
+      !g.exchange_date ||
+      almatyNow().date < g.exchange_date ||
+      db.prepare('select count(*) n from memberships where group_id=? and group_reveal_consent=0').get(g.id).n
+    )
+      return bad(res, 'Пары ещё не раскрыты', 409)
     const rows = db
       .prepare(
         `select a.giver_id, a.receiver_id, gu.name as gname, gu.avatar as gavatar, ru.name as rname, ru.avatar as ravatar

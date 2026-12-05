@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
+import { DatabaseSync } from 'node:sqlite'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const dataDir = mkdtempSync(join(tmpdir(), 'santa-spec-'))
@@ -335,13 +336,20 @@ try {
   // ---------- раскрытие ----------
   assert.equal((await call('POST', `/groups/${g.id}/reveal`, timur.token)).status, 409) // день не настал
   assert.equal((await call('GET', `/groups/${g.id}/reveal`, aigerim.token)).status, 409)
-  ok(await call('POST', `/groups/${g.id}/reveal`, timur.token, { force: true }))
+  assert.equal((await call('POST', `/groups/${g.id}/reveal`, timur.token, { force: true })).status, 409)
+  const tempDb = new DatabaseSync(join(dataDir, 'santa.db'))
+  tempDb.prepare("update groups set exchange_date='2020-01-01' where id=?").run(g.id)
+  tempDb.close()
+  assert.equal((await call('POST', `/groups/${g.id}/reveal`, timur.token)).status, 409)
+  for (const u of [timur, aigerim, marat, dana])
+    ok(await call('PATCH', `/groups/${g.id}/exchange`, u.token, { groupRevealConsent: true }))
+  ok(await call('POST', `/groups/${g.id}/reveal`, timur.token))
   const pairs = ok(await call('GET', `/groups/${g.id}/reveal`, aigerim.token))
   assert.equal(pairs.length, 4)
   assert.equal(pairs[0].giver.name, 'Тимур')
   assert.equal(ok(await call('GET', `/groups/${g.id}`, aigerim.token)).status, 'revealed')
   assert.equal(ok(await call('GET', `/groups/${g.id}`, aigerim.token, undefined, false)).status, 'drawn')
-  step('reveal: 409 до дня вручения, force, пары по кругу от организатора')
+  step('reveal: дата и отдельное согласие всех участников; force не обходит защиту')
 
   // ---------- неизвестный адрес ----------
   r = await call('GET', '/nope', timur.token)

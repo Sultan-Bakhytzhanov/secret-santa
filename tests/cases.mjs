@@ -253,6 +253,55 @@ console.log('PASS: reactions toggle, counts without user ids, chat scope, cascad
   globalThis.fetch = realFetch
   console.log('PASS: support chat forwards to Telegram, Reply comes back with a notification, anonymity of staff names')
 }
+// Merged routes, with the existing fake Express harness and a temporary SQLite database.
+assert.equal(call('post', '/api/groups', T[0], { name: 'Corporate', corporate: true, capacity: 200 }).status, 403)
+assert.equal(call('post', '/api/business/demo', T[0]).status, 200)
+assert.equal(call('post', '/api/groups', T[0], { name: 'Corporate', corporate: true, capacity: 201 }).status, 400)
+const corp = call('post', '/api/groups', T[0], { name: 'Corporate', corporate: true, capacity: 200 }).data
+assert.equal(corp.capacity, 200)
+assert.equal(corp.corporate, true)
+const c = call('post', '/api/collections', T[0], { name: 'Birthday', target: 100, event_date: '2099-12-25' }).data
+const cp = '/api/collections/' + c.id
+const code = call('get', cp, T[0]).data.code
+assert.equal(call('post', '/api/collections/join', T[1], { code }).status, 200)
+assert.equal(call('post', '/api/collections/join', T[2], { code }).status, 200)
+const people = call('get', cp, T[0]).data.people
+assert.equal(
+  people.reduce((a, x) => a + x.amount, 0),
+  100,
+)
+assert.equal(call('get', cp, T[15]).status, 404)
+assert.equal(call('patch', cp + '/contribution', T[1], { userId: users[1].user.id, state: 'pending' }).status, 200)
+assert.equal(call('patch', cp + '/contribution', T[2], { userId: users[1].user.id, state: 'confirmed' }).status, 403)
+assert.equal(call('patch', cp + '/contribution', T[0], { userId: users[1].user.id, state: 'confirmed' }).status, 200)
+assert.equal(call('patch', cp + '/close', T[0]).status, 400)
+assert.equal(call('get', p + '/moments', T[15]).status, 404)
+assert.equal(call('post', p + '/moments', T[1], { body: 'Thanks' }).status, 200)
+const post = call('get', p + '/moments', T[0]).data[0]
+assert.equal(call('delete', p + '/moments/' + post.id, T[2]).status, 403)
+assert.equal(call('put', p + '/moments/' + post.id + '/reaction', T[2], { kind: 0, active: true }).status, 200)
+assert.equal(call('post', p + '/moments/' + post.id + '/comments', T[2], { body: 'Nice' }).status, 200)
+assert.equal(call('get', p + '/moments', T[0]).data[0].reactions[0].count, 1)
+// Фото не уходит в ленту, а отдаётся отдельным запросом
+{
+  const png = 'data:image/png;base64,' + Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0]).toString('base64')
+  assert.equal(call('post', p + '/moments', T[1], { body: 'С фото', photo: png }).status, 200)
+  const withPhoto = call('get', p + '/moments', T[0]).data[0]
+  assert.equal(withPhoto.hasPhoto, true)
+  assert(!('photo' in withPhoto))
+  assert.equal(call('get', p + '/moments/' + withPhoto.id + '/photo', T[2]).data.photo, png)
+  assert.equal(call('get', p + '/moments/' + withPhoto.id + '/photo', T[15]).status, 404)
+  assert.equal(call('get', p + '/moments/' + post.id + '/photo', T[0]).status, 404)
+}
+assert.equal(call('post', p + '/reveal', T[0], { force: true }).status, 409)
+for (const t of T.slice(0, 15))
+  assert.equal(call('patch', p + '/exchange', t, { groupRevealConsent: true }).status, 200)
+assert.equal(call('post', p + '/reveal', T[0]).status, 200)
+assert.equal(call('get', p + '/reveal', T[15]).status, 404)
+assert.equal(call('get', p + '/reveal', T[0]).data.length, 15)
+assert.equal(db.prepare('pragma integrity_check').get().integrity_check, 'ok')
+assert.equal(db.prepare('pragma foreign_key_check').all().length, 0)
+console.log('PASS: business cap and entitlement, contributions, memories and unanimous group reveal')
 db.close()
 console.log(
   'PASS: 15-person draw, outsider denial, group chat, notices, avatar validation and persistence, wishlist, SQLite integrity',

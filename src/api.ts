@@ -19,6 +19,8 @@ export type Group = {
   name: string
   budget: number | null
   budgetMin: number | null
+  corporate?: boolean
+  capacity?: number
   drawVersion: number
   date: string | null
   code: string
@@ -48,6 +50,9 @@ export type GroupFull = Group & {
   received: boolean
   receivedCount: number
   revealConsent: boolean
+  groupRevealConsent?: boolean
+  groupRevealReady?: boolean
+  groupRevealed?: boolean
   exchangeOpen: boolean
   santa: { name: string; avatar: string } | null
   exclusions: { giver: number; receiver: number }[]

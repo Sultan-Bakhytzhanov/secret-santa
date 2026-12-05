@@ -40,7 +40,11 @@ import { userWrites, supportHistory, markSupportSeen, startSupportBot } from './
 import { subscribe, chatChanged, groupChanged, notificationsChanged, issueTicket, redeemTicket } from './events.js'
 
 const app = express()
-app.use(express.json({ limit: '256kb' }))
+app.use((req, res, next) =>
+  express.json({
+    limit: req.method === 'POST' && /^\/api\/groups\/\d+\/moments$/.test(req.path || '') ? '700kb' : '256kb',
+  })(req, res, next),
+)
 
 // Старые адреса, у которых в спецификации другой ответ, проверяют заголовок X-Api-Version: 4
 // и пропускают такой запрос дальше, к обработчику из spec.js. Без заголовка всё как раньше.
@@ -236,6 +240,11 @@ app.post('/api/groups', auth, (req, res) => {
   const check = checkGroupFields(req.body || {})
   if (check.error) return bad(res, check.error, 400, { field: check.field })
   const v = check.values
+  const corporate = req.body?.corporate === true
+  const capacity = corporate ? req.body.capacity : 49
+  if (corporate && (!Number.isInteger(capacity) || capacity < 50 || capacity > 200))
+    return bad(res, 'Лимит от 50 до 200 участников')
+  if (corporate && !businessActive(req.user.id)) return bad(res, 'Требуется Gifto Business', 403)
   let code
   do code = newCode()
   while (db.prepare('select 1 from groups where code = ?').get(code))
@@ -246,6 +255,7 @@ app.post('/api/groups', auth, (req, res) => {
          values (?,?,?,?,?,?,?,?,?)`,
       )
       .run(v.name, v.budget, v.budget_min, v.draw_date, v.exchange_date, v.rules, v.cover, code, req.user.id)
+    db.prepare('update groups set corporate=?, capacity=? where id=?').run(+corporate, capacity, info.lastInsertRowid)
     db.prepare('insert into memberships (group_id, user_id) values (?,?)').run(info.lastInsertRowid, req.user.id)
     return info.lastInsertRowid
   })()
@@ -273,6 +283,8 @@ app.post('/api/groups/join', auth, (req, res) => {
   if (db.prepare('select 1 from removed_members where group_id = ? and user_id = ?').get(g.id, req.user.id))
     return bad(res, 'Организатор исключил вас из этой группы', 403)
   if (g.status !== 'open') return bad(res, 'В этой группе жеребьёвка уже прошла', 409)
+  if (db.prepare('select count(*) n from memberships where group_id=?').get(g.id).n >= g.capacity)
+    return bad(res, 'Группа заполнена', 409)
   db.prepare('insert into memberships (group_id, user_id) values (?,?)').run(g.id, req.user.id)
   notify(g.organizer_id, g.id, `${req.user.name} вступил(а) в «${g.name}»`, 'member_joined')
   groupChanged(g.id)
@@ -312,7 +324,9 @@ app.get('/api/groups/:id', auth, legacyOnly, groupAccess, (req, res) => {
   }
   const progress = db.prepare('select sum(purchased) as n from memberships where group_id = ?').get(g.id).n || 0
   const own = db
-    .prepare('select purchased, received, reveal_consent from memberships where group_id = ? and user_id = ?')
+    .prepare(
+      'select purchased, received, reveal_consent, group_reveal_consent from memberships where group_id = ? and user_id = ?',
+    )
     .get(g.id, req.user.id)
   const receivedCount = db.prepare('select sum(received) as n from memberships where group_id = ?').get(g.id).n || 0
   const exchangeOpen = exchangeStarted(g)
@@ -337,6 +351,10 @@ app.get('/api/groups/:id', auth, legacyOnly, groupAccess, (req, res) => {
     received: !!own.received,
     receivedCount,
     revealConsent: !!own.reveal_consent,
+    groupRevealConsent: !!own.group_reveal_consent,
+    groupRevealReady:
+      exchangeOpen && !db.prepare('select 1 from memberships where group_id=? and group_reveal_consent=0').get(g.id),
+    groupRevealed: !!g.revealed_at,
     exchangeOpen,
     santa: santa || null,
     exclusions:
@@ -406,9 +424,15 @@ app.patch('/api/groups/:id/exchange', auth, groupAccess, (req, res) => {
   const b = req.body || {}
   if (!exchangeStarted(g)) return bad(res, 'День вручения ещё не наступил', 409)
   const keys = Object.keys(b)
-  if (keys.length !== 1 || !['received', 'revealConsent'].includes(keys[0]) || typeof b[keys[0]] !== 'boolean')
+  if (
+    keys.length !== 1 ||
+    !['received', 'revealConsent', 'groupRevealConsent'].includes(keys[0]) ||
+    typeof b[keys[0]] !== 'boolean'
+  )
     return bad(res, 'Некорректный статус')
-  const col = keys[0] === 'received' ? 'received' : 'reveal_consent'
+  if (keys[0] === 'groupRevealConsent' && g.revealed_at) return bad(res, 'Групповое раскрытие уже состоялось', 409)
+  const col =
+    keys[0] === 'received' ? 'received' : keys[0] === 'groupRevealConsent' ? 'group_reveal_consent' : 'reveal_consent'
   db.prepare(`update memberships set ${col} = ? where group_id = ? and user_id = ?`).run(+b[keys[0]], g.id, req.user.id)
   res.json({ ok: true })
 })
@@ -640,6 +664,225 @@ app.get('/api/support', auth, (req, res) =>
 )
 
 // ---------- адреса из спецификации v4 ----------
+function businessActive(uid) {
+  return (db.prepare('select expires from business_plans where user_id=?').get(uid)?.expires || 0) > Date.now()
+}
+app.get('/api/business', auth, (req, res) => res.json({ active: businessActive(req.user.id), demo: true }))
+app.post('/api/business/demo', auth, (req, res) => {
+  if (process.env.NODE_ENV === 'production' && process.env.GIFTO_BUSINESS_DEMO !== '1')
+    return bad(res, 'Демо-тариф отключён', 403)
+  db.prepare('insert into business_plans values (?,?) on conflict(user_id) do update set expires=excluded.expires').run(
+    req.user.id,
+    Date.now() + 30 * 86400000,
+  )
+  res.json({ active: true, demo: true })
+})
+const collectionOut = (c, uid) => ({
+  ...c,
+  isOrganizer: c.owner === uid,
+  people: db
+    .prepare(
+      'select u.id,u.name,k.amount,k.state from contributions k join users u on u.id=k.user_id where collection_id=? order by u.id',
+    )
+    .all(c.id)
+    .map((p) => ({ ...p, mine: p.id === uid })),
+})
+function collectionAccess(req, res, next) {
+  const c = db
+    .prepare('select c.* from collections c join contributions k on c.id=k.collection_id where c.id=? and k.user_id=?')
+    .get(Number(req.params.id), req.user.id)
+  if (!c) return bad(res, 'Складчина не найдена', 404)
+  req.collection = c
+  next()
+}
+app.get('/api/collections', auth, (req, res) =>
+  res.json(
+    db
+      .prepare(
+        'select c.* from collections c join contributions k on c.id=k.collection_id where k.user_id=? order by c.id desc',
+      )
+      .all(req.user.id)
+      .map((c) => collectionOut(c, req.user.id)),
+  ),
+)
+app.post('/api/collections', auth, (req, res) => {
+  const { name, purpose = '', target, event_date } = req.body || {}
+  if (
+    typeof name !== 'string' ||
+    !name.trim() ||
+    name.length > 100 ||
+    typeof purpose !== 'string' ||
+    purpose.length > 500 ||
+    !Number.isSafeInteger(target) ||
+    target < 1 ||
+    target > 100000000 ||
+    typeof event_date !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(event_date)
+  )
+    return bad(res, 'Проверьте данные сбора')
+  let code
+  do code = newCode()
+  while (db.prepare('select 1 from collections where code=?').get(code))
+  const id = db.transaction(() => {
+    const r = db
+      .prepare('insert into collections(owner,name,purpose,target,event_date,code) values(?,?,?,?,?,?)')
+      .run(req.user.id, name.trim(), purpose, target, event_date, code)
+    db.prepare('insert into contributions(collection_id,user_id,amount) values(?,?,?)').run(
+      r.lastInsertRowid,
+      req.user.id,
+      target,
+    )
+    return Number(r.lastInsertRowid)
+  })()
+  res.json({ id })
+})
+app.post('/api/collections/join', auth, (req, res) => {
+  const c = db.prepare('select * from collections where code=?').get(
+    String(req.body?.code || '')
+      .trim()
+      .toUpperCase(),
+  )
+  if (!c) return bad(res, 'Складчина не найдена', 404)
+  const people = db.prepare('select * from contributions where collection_id=? order by user_id').all(c.id)
+  if (people.some((p) => p.user_id === req.user.id)) return res.json({ id: c.id })
+  if (c.closed || people.length >= 49 || people.length >= c.target || people.some((p) => p.state !== 'none'))
+    return bad(res, 'Сбор закрыт для новых участников', 409)
+  db.transaction(() => {
+    db.prepare('insert into contributions(collection_id,user_id,amount) values(?,?,0)').run(c.id, req.user.id)
+    const ids = [...people.map((p) => p.user_id), req.user.id].sort((a, b) => a - b)
+    ids.forEach((id, i) =>
+      db
+        .prepare('update contributions set amount=? where collection_id=? and user_id=?')
+        .run(Math.floor(c.target / ids.length) + (i < c.target % ids.length ? 1 : 0), c.id, id),
+    )
+  })()
+  res.json({ id: c.id })
+})
+app.get('/api/collections/:id', auth, collectionAccess, (req, res) =>
+  res.json(collectionOut(req.collection, req.user.id)),
+)
+app.patch('/api/collections/:id/contribution', auth, collectionAccess, (req, res) => {
+  const c = req.collection,
+    { userId, state } = req.body || {}
+  if (c.closed || !Number.isInteger(userId) || !['none', 'pending', 'confirmed'].includes(state))
+    return bad(res, 'Некорректный статус')
+  const p = db.prepare('select state from contributions where collection_id=? and user_id=?').get(c.id, userId)
+  if (!p) return bad(res, 'Участник не найден', 404)
+  if (
+    state === 'confirmed'
+      ? c.owner !== req.user.id || p.state !== 'pending'
+      : userId !== req.user.id || p.state === 'confirmed'
+  )
+    return bad(res, 'Недоступное действие', 403)
+  db.prepare('update contributions set state=? where collection_id=? and user_id=?').run(state, c.id, userId)
+  res.json({ ok: true })
+})
+app.patch('/api/collections/:id/close', auth, collectionAccess, (req, res) => {
+  const c = req.collection
+  if (c.owner !== req.user.id) return bad(res, 'Только организатор', 403)
+  if (
+    db.prepare("select count(*) n from contributions where collection_id=? and state!='confirmed'").get(c.id).n ||
+    db
+      .prepare("select coalesce(sum(amount),0) n from contributions where collection_id=? and state='confirmed'")
+      .get(c.id).n !== c.target
+  )
+    return bad(res, 'Не все взносы подтверждены')
+  db.prepare('update collections set closed=1 where id=?').run(c.id)
+  res.json({ ok: true })
+})
+function memoriesOpen(req, res, next) {
+  const g = req.group
+  if (!exchangeStarted(g)) return bad(res, 'День вручения ещё не наступил', 403)
+  next()
+}
+function postAccess(req, res, next) {
+  const p = db.prepare('select * from moments where id=? and group_id=?').get(Number(req.params.pid), req.group.id)
+  if (!p) return bad(res, 'Публикация не найдена', 404)
+  req.post = p
+  next()
+}
+app.get('/api/groups/:id/moments', auth, groupAccess, memoriesOpen, (req, res) => {
+  const rows = db
+    .prepare(
+      'select p.id,p.body,length(p.photo) > 0 as hasPhoto,p.created_at,u.name,p.user_id from moments p join users u on u.id=p.user_id where group_id=? order by p.id desc limit 30',
+    )
+    .all(req.group.id)
+  res.json(
+    rows.map(({ user_id, hasPhoto, ...p }) => ({
+      ...p,
+      hasPhoto: !!hasPhoto,
+      mine: user_id === req.user.id,
+      comments: db
+        .prepare(
+          'select c.id,c.body,u.name from moment_comments c join users u on u.id=c.user_id where post_id=? order by c.id limit 100',
+        )
+        .all(p.id),
+      reactions: [0, 1, 2].map((kind) => ({
+        count: db.prepare('select count(*) n from moment_reactions where post_id=? and kind=?').get(p.id, kind).n,
+        mine: !!db
+          .prepare('select 1 from moment_reactions where post_id=? and user_id=? and kind=?')
+          .get(p.id, req.user.id, kind),
+      })),
+    })),
+  )
+})
+// Фото отдельно от ленты: список постов остаётся лёгким, картинка грузится один раз
+app.get('/api/groups/:id/moments/:pid/photo', auth, groupAccess, memoriesOpen, postAccess, (req, res) => {
+  if (!req.post.photo) return bad(res, 'У публикации нет фото', 404)
+  res.json({ photo: req.post.photo })
+})
+app.post('/api/groups/:id/moments', auth, groupAccess, memoriesOpen, (req, res) => {
+  const { body = '', photo = '' } = req.body || {}
+  if (
+    typeof body !== 'string' ||
+    body.length > 1500 ||
+    typeof photo !== 'string' ||
+    photo.length > 650000 ||
+    (!body.trim() && !photo) ||
+    (photo && !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(photo))
+  )
+    return bad(res, 'Проверьте публикацию')
+  if (photo) {
+    const b = Buffer.from(photo.split(',')[1], 'base64')
+    if (
+      !(
+        (b[0] === 255 && b[1] === 216) ||
+        b.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) ||
+        (b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP')
+      )
+    )
+      return bad(res, 'Некорректное фото')
+  }
+  db.prepare('insert into moments(group_id,user_id,body,photo) values(?,?,?,?)').run(
+    req.group.id,
+    req.user.id,
+    body.trim(),
+    photo,
+  )
+  res.json({ ok: true })
+})
+app.delete('/api/groups/:id/moments/:pid', auth, groupAccess, memoriesOpen, postAccess, (req, res) => {
+  if (req.post.user_id !== req.user.id) return bad(res, 'Недоступное действие', 403)
+  db.prepare('delete from moments where id=?').run(req.post.id)
+  res.json({ ok: true })
+})
+app.post('/api/groups/:id/moments/:pid/comments', auth, groupAccess, memoriesOpen, postAccess, (req, res) => {
+  const b = req.body?.body
+  if (typeof b !== 'string' || !b.trim() || b.length > 500) return bad(res, 'Проверьте комментарий')
+  db.prepare('insert into moment_comments(post_id,user_id,body) values(?,?,?)').run(req.post.id, req.user.id, b.trim())
+  res.json({ ok: true })
+})
+app.put('/api/groups/:id/moments/:pid/reaction', auth, groupAccess, memoriesOpen, postAccess, (req, res) => {
+  const { kind, active } = req.body || {}
+  if (![0, 1, 2].includes(kind) || typeof active !== 'boolean') return bad(res, 'Некорректный статус')
+  db.prepare(
+    active
+      ? 'insert or ignore into moment_reactions values(?,?,?)'
+      : 'delete from moment_reactions where post_id=? and user_id=? and kind=?',
+  ).run(req.post.id, req.user.id, kind)
+  res.json({ ok: true })
+})
+
 registerSpecRoutes(app, { removeMember })
 
 app.use('/api', (req, res) => bad(res, 'Такого адреса в API нет', 404))

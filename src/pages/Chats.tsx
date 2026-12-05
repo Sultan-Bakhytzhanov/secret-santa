@@ -262,6 +262,18 @@ export default function Chats() {
             <span>›</span>
           </Link>
         )}
+        {!kind && (
+          <Link to="/support" className="elf-home-link" style={{ margin: 16 }}>
+            <span className="elf-symbol">
+              <Icon d={ICONS.headset} size={22} />
+            </span>
+            <span className="elf-home-copy">
+              <strong>{translate('Помощь и поддержка')}</strong>
+              <span>{translate('Вопросы и обращения')}</span>
+            </span>
+            <span>›</span>
+          </Link>
+        )}
         {!g && <div className="empty">{translate('Вступите в группу, чтобы общаться.')}</div>}
         {g && !kind && (
           <div className="dialog-list swap-in" key={active}>

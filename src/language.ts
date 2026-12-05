@@ -450,6 +450,27 @@ const dictionary: Record<string, [string, string]> = {
   ],
   'Присоединяйся к Тайному Санте «': ['Құпия Санта тобына қосылыңыз «', 'Join Secret Santa “'],
   '(код': ['(код', '(code'],
+
+  'Недоступный тариф': ['Тариф қолжетімсіз', 'Plan unavailable'],
+  'Группа заполнена': ['Топ толды', 'Group is full'],
+  'Складчина не найдена': ['Жинақ табылмады', 'Collection not found'],
+  'Проверьте данные сбора': ['Жинақ деректерін тексеріңіз', 'Check collection details'],
+  'Сбор закрыт для новых участников': ['Жинақ жаңа қатысушылар үшін жабық', 'Collection closed to new members'],
+  'Недоступное действие': ['Әрекет қолжетімсіз', 'Action unavailable'],
+  'Не все взносы подтверждены': ['Барлық жарна расталмады', 'Not all contributions are confirmed'],
+  'Публикация не найдена': ['Жарияланым табылмады', 'Post not found'],
+  'Проверьте публикацию': ['Жарияланымды тексеріңіз', 'Check the post'],
+  'Некорректное фото': ['Фото жарамсыз', 'Invalid photo'],
+  'Проверьте комментарий': ['Пікірді тексеріңіз', 'Check the comment'],
+  'Вопросы и обращения': ['Сұрақтар мен өтініштер', 'Questions and requests'],
+  'Требуется Gifto Business': ['Gifto Business қажет', 'Gifto Business required'],
+  'Демо-тариф отключён': ['Демо тариф өшірілген', 'Demo plan disabled'],
+  'Лимит от 50 до 200 участников': ['50–200 қатысушы', '50–200 members'],
+  'Не все участники согласились на раскрытие': [
+    'Барлық қатысушылар ашуға келіскен жоқ',
+    'Not all members consented to disclosure',
+  ],
+  'Групповое раскрытие уже состоялось': ['Топтық ашу өтті', 'Group reveal already completed'],
 }
 export function translate(text: string): string {
   const l = language()

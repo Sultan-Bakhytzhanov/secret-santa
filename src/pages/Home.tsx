@@ -1,5 +1,6 @@
 import { useLanguage } from '../language'
-import { translate, language } from '../language'
+import { translate, language, tr } from '../language'
+import { HomeCollections, useSeason } from './Seasonal'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, fmtDate, fmtMoney, type Group } from '../api'
@@ -29,12 +30,29 @@ export default function Home() {
   useLanguage()
 
   const nav = useNavigate()
+  const season = useSeason()
   const [groups, setGroups] = useState<Group[] | null>(null)
   const [sheet, setSheet] = useState<'new' | 'code' | null>(null)
-  const [f, setF] = useState({ name: '', budget: '', budgetMin: '', date: '' })
+  const [f, setF] = useState({ name: '', budget: '', budgetMin: '', date: '', drawDate: '' })
   const [code, setCode] = useState('')
   const [err, setErr] = useState('')
   const [unread, setUnread] = useState(false)
+  const [corporate, C] = useState(false),
+    [plan, P] = useState(false),
+    [capacity, K] = useState(100)
+  useEffect(() => {
+    api<{ active: boolean }>('/business')
+      .then((x) => P(x.active))
+      .catch(() => {})
+  }, [])
+  async function activate() {
+    try {
+      await api('/business/demo', 'POST')
+      P(true)
+    } catch (e) {
+      setErr((e as Error).message)
+    }
+  }
   useEffect(() => {
     const load = () =>
       api<{ seen: number }[]>('/notifications')
@@ -61,7 +79,7 @@ export default function Home() {
     e.preventDefault()
     setErr('')
     try {
-      const g = await api<Group>('/groups', 'POST', f)
+      const g = await api<Group>('/groups', 'POST', { ...f, corporate, capacity: corporate ? capacity : 49 })
       nav('/g/' + g.id)
     } catch (e) {
       setErr((e as Error).message)
@@ -86,9 +104,15 @@ export default function Home() {
               </Link>
             </div>
             <div className="home-count">
-              <span className="count-label">{translate('До Нового года')}</span>
+              <span className="count-label">
+                {season === 'winter'
+                  ? translate('До Нового года')
+                  : tr('Праздник круглый год', 'Жыл бойы мереке', 'Celebrate all year')}
+              </span>
               <h1 className="display home-days">
-                {d} {plural(d, [translate('день'), translate('дня'), translate('дней')])}
+                {season === 'winter'
+                  ? `${d} ${plural(d, [translate('день'), translate('дня'), translate('дней')])}`
+                  : tr('Дарите радость', 'Қуаныш сыйлаңыз', 'Share the joy')}
               </h1>
             </div>
           </header>
@@ -114,6 +138,7 @@ export default function Home() {
           </div>
         </div>
 
+        <HomeCollections />
         <div className="section-label">{translate('Группы, где я участвую')}</div>
         {err && !sheet && <div className="pad error">{translate(err)}</div>}
         {groups?.length === 0 && (
@@ -141,6 +166,7 @@ export default function Home() {
                   <span className="state-dot" aria-hidden="true" />
                   {g.status === 'drawn' ? translate('Жребий брошен') : translate('До жеребьёвки')}
                 </span>
+                {g.corporate && <span className="corp-mark">Business · {g.capacity}</span>}
                 {g.isOrganizer && <span className="group-role">{translate('Вы организатор')}</span>}
               </span>
             </Link>
@@ -168,6 +194,47 @@ export default function Home() {
             </div>
             {sheet === 'new' ? (
               <form onSubmit={create} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <div className="corp-choice">
+                  <button type="button" className={!corporate ? 'selected' : ''} onClick={() => C(false)}>
+                    {tr('Обычная', 'Қарапайым', 'Standard')}
+                  </button>
+                  <button type="button" className={corporate ? 'selected' : ''} onClick={() => C(true)}>
+                    Gifto Business
+                  </button>
+                </div>
+                {corporate && (
+                  <div className="corp-plan">
+                    <strong>Gifto Business</strong>
+                    <span className="corp-price">4 990 ₸ / {tr('месяц', 'ай', 'month')}</span>
+                    <span>
+                      {tr(
+                        'До 200 участников. Демо-тариф, без списания денег.',
+                        '200 қатысушыға дейін. Демо, төлемсіз.',
+                        'Up to 200 members. Demo, no charge.',
+                      )}
+                    </span>
+                    {plan ? (
+                      <strong>
+                        {tr('Демо-подписка активна', 'Демо жазылым белсенді', 'Demo subscription active')}
+                      </strong>
+                    ) : (
+                      <button type="button" className="btn pine" onClick={activate}>
+                        {tr('Активировать демо-подписку', 'Демо жазылымды қосу', 'Activate demo subscription')}
+                      </button>
+                    )}
+                    <label className="field">
+                      {tr('Лимит участников', 'Қатысушылар шегі', 'Member limit')}
+                      <input
+                        type="number"
+                        min={50}
+                        max={200}
+                        required
+                        value={capacity}
+                        onChange={(e) => K(Number(e.target.value))}
+                      />
+                    </label>
+                  </div>
+                )}
                 <label className="field">
                   {translate('Название')}
                   <input
@@ -198,6 +265,10 @@ export default function Home() {
                     />
                   </label>
                 </div>
+                <label className="field">
+                  {tr('Дата жеребьёвки (необязательно)', 'Жеребе күні (міндетті емес)', 'Draw date (optional)')}
+                  <input type="date" value={f.drawDate} onChange={(e) => setF({ ...f, drawDate: e.target.value })} />
+                </label>
                 <div>
                   <label className="field" style={{ flex: 1 }}>
                     {translate('Дата вручения')}
@@ -205,7 +276,9 @@ export default function Home() {
                   </label>
                 </div>
                 {err && <div className="error">{translate(err)}</div>}
-                <button className="btn pine block">{translate('Создать')}</button>
+                <button className="btn pine block" disabled={corporate && !plan}>
+                  {translate('Создать')}
+                </button>
               </form>
             ) : (
               <form onSubmit={byCode} style={{ display: 'flex', gap: 8 }}>

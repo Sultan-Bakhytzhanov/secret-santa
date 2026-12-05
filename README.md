@@ -91,6 +91,16 @@ npm run dev
 
 Настройка: [docs/deploy-railway.md](docs/deploy-railway.md), раздел 6.
 
+## Сезоны, складчины, впечатления, Gifto Business
+
+Добавлено из обновления одногруппника v15, подробности в [docs/merge-v15.md](docs/merge-v15.md).
+
+- Сезонное оформление по календарю Казахстана (`src/season-calendar.ts`, `src/pages/Seasonal.tsx`), выбор сезона в настройках. Зимой всё как раньше.
+- Складчины: `/api/collections`, учёт взносов без движения денег.
+- Впечатления группы после дня вручения: `/api/groups/:id/moments`. Лента приходит без фото, каждое фото отдельно: `GET /api/groups/:id/moments/:pid/photo`. Браузер уменьшает фото до 1280 px перед отправкой.
+- Gifto Business (демо): группы на 50–200 человек, у обычных групп лимит 49. В продакшене демо включается переменной `GIFTO_BUSINESS_DEMO=1`.
+- Раскрыть все пары организатор может только когда согласились все участники.
+
 ## Деплой на Railway
 
 Один сервис: `npm run build` собирает фронт в `dist`, `npm start` запускает Express, он отдаёт и API, и фронт. База SQLite лежит на томе Railway. Пошагово: [docs/deploy-railway.md](docs/deploy-railway.md).

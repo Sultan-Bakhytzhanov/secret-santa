@@ -7,8 +7,8 @@ export function GiftoLogo({ className = '' }: { className?: string }) {
 
   return (
     <span className={`gifto-brand ${className}`}>
-      <img className="gifto-logo logo-original" src="/gifto/logo.png" alt="Gifto" />
-      <img className="gifto-logo logo-cream" src="/gifto/logo-cream.png" alt="Gifto" />
+      <img className="gifto-logo logo-original" src="/gifto/logo-3d-white.png" alt="Gifto" />
+      <img className="gifto-logo logo-cream" src="/gifto/logo-3d.png" alt="Gifto" />
     </span>
   )
 }

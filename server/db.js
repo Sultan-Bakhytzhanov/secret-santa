@@ -112,6 +112,7 @@ for (const [table, column, definition] of [
   ['groups', 'revealed_at', 'text'],
   ['memberships', 'received', 'integer not null default 0'],
   ['memberships', 'reveal_consent', 'integer not null default 0'],
+  ['memberships', 'group_reveal_consent', 'integer not null default 0'],
   ['notifications', 'kind', "text not null default 'info'"],
   ['notifications', 'link', "text not null default ''"],
 ]) {
@@ -218,3 +219,21 @@ if (!db.prepare("select 1 from kv where key = 'support_migrated'").get())
     )
     db.prepare("insert into kv (key, value) values ('support_migrated', '1')").run()
   })()
+for (const [column, definition] of [
+  ['corporate', 'integer not null default 0'],
+  ['capacity', 'integer not null default 49'],
+]) {
+  if (
+    !db
+      .prepare('pragma table_info(groups)')
+      .all()
+      .some((r) => r.name === column)
+  )
+    db.exec(`alter table groups add column ${column} ${definition}`)
+}
+db.exec(`create table if not exists business_plans(user_id integer primary key references users(id) on delete cascade, expires integer not null);
+create table if not exists collections(id integer primary key, owner integer not null references users(id) on delete cascade,name text not null,purpose text not null,target integer not null,event_date text not null,closed integer not null default 0,code text not null unique);
+create table if not exists contributions(collection_id integer references collections(id) on delete cascade,user_id integer references users(id) on delete cascade,amount integer not null,state text not null default 'none',primary key(collection_id,user_id));
+create table if not exists moments(id integer primary key,group_id integer references groups(id) on delete cascade,user_id integer references users(id) on delete cascade,body text not null,photo text not null default '',created_at text not null default(datetime('now')));
+create table if not exists moment_comments(id integer primary key,post_id integer references moments(id) on delete cascade,user_id integer references users(id) on delete cascade,body text not null);
+create table if not exists moment_reactions(post_id integer references moments(id) on delete cascade,user_id integer references users(id) on delete cascade,kind integer not null,primary key(post_id,user_id,kind));`)

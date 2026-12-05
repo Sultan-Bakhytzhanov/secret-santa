@@ -2,6 +2,7 @@ import { useLanguage, setLanguage, tr, type Language } from '../language'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Header, TabBar } from '../components/ui'
+import { SeasonPicker, useSeason } from './Seasonal'
 const defaults = { theme: 'festive', motion: true, branches: true, snow: true } as const
 type Prefs = { theme: 'festive' | 'dark' | 'light'; motion: boolean; branches: boolean; snow: boolean }
 function read(): Prefs {
@@ -40,6 +41,7 @@ export default function Settings() {
   const nav = useNavigate()
   const [open, O] = useState(false)
   const lang = useLanguage()
+  const season = useSeason()
   return (
     <div className="screen">
       <main className="scroll">
@@ -97,6 +99,7 @@ export default function Settings() {
               </button>
             ))}
           </div>
+          <SeasonPicker />
           <div className="section-label">{tr('Праздничные эффекты', 'Мерекелік әсерлер', 'Festive effects')}</div>
           <div className="card">
             {(
@@ -112,12 +115,16 @@ export default function Settings() {
                 ],
                 [
                   'branches',
-                  tr('Движение веточек', 'Бұтақтар қозғалысы', 'Branch motion'),
+                  season === 'winter'
+                    ? tr('Движение веточек', 'Бұтақтар қозғалысы', 'Branch motion')
+                    : tr('Движение декора', 'Безендіру қозғалысы', 'Decor motion'),
                   tr('Лёгкое покачивание при прокрутке', 'Айналдырған кезде тербелу', 'Gentle movement on scroll'),
                 ],
                 [
                   'snow',
-                  tr('Снег', 'Қар', 'Snow'),
+                  season === 'winter'
+                    ? tr('Снег', 'Қар', 'Snow')
+                    : tr('Праздничные частицы', 'Мерекелік бөлшектер', 'Festive particles'),
                   tr(
                     'Снежинки при прокрутке и приветствии',
                     'Айналдыру мен сәлемдесудегі қар',
