@@ -3720,3 +3720,36 @@ html {
   background: #31543d;
   color: #f2e8d8;
 }
+
+/* Ответы эльфа в Markdown: абзацы, списки, жирный */
+.elf-message-text.elf-md {
+  white-space: normal;
+}
+.elf-md > :first-child {
+  margin-top: 0;
+}
+.elf-md > :last-child {
+  margin-bottom: 0;
+}
+.elf-md p,
+.elf-md ul,
+.elf-md ol {
+  margin: 0 0 8px;
+}
+.elf-md ul,
+.elf-md ol {
+  padding-left: 20px;
+}
+.elf-md li + li {
+  margin-top: 3px;
+}
+.elf-md code {
+  font-size: 0.92em;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.07);
+}
+.elf-md a {
+  color: inherit;
+  text-decoration: underline;
+}

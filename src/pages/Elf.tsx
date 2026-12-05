@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../api'
 import { Header, Icon, ICONS } from '../components/ui'
+import Markdown from '../components/Markdown'
 
 type Message = { role: 'user' | 'assistant'; content: string }
 type Mode = 'ai' | 'local'
@@ -130,7 +131,11 @@ export default function Elf() {
         <div className="elf-transcript" aria-live="polite">
           {messages.map((m, i) => (
             <div key={i} className={'message chat-bubble' + (m.role === 'user' ? ' mine' : '')}>
-              <span className="elf-message-text">{m.content}</span>
+              {m.role === 'assistant' ? (
+                <Markdown className="elf-message-text elf-md" text={m.content} />
+              ) : (
+                <span className="elf-message-text">{m.content}</span>
+              )}
             </div>
           ))}
           {busy && (

@@ -56,7 +56,10 @@ const newClient = (apiKey) => new Anthropic({ apiKey, timeout: 25000, maxRetries
 export async function askElf(history, env = process.env, makeClient = newClient, language = 'ru') {
   if (!validHistory(history)) throw new Error('INVALID_HISTORY')
   // Без ключа эльф отвечает готовыми советами
-  if (!env.ANTHROPIC_API_KEY) return { reply: localReply(history, language), mode: 'local' }
+  if (!env.ANTHROPIC_API_KEY) {
+    console.log('[elf] fallback: нет ANTHROPIC_API_KEY')
+    return { reply: localReply(history, language), mode: 'local' }
+  }
   let msg
   try {
     msg = await makeClient(env.ANTHROPIC_API_KEY).messages.create({
@@ -68,14 +71,21 @@ export async function askElf(history, env = process.env, makeClient = newClient,
       messages: history.map(({ role, content }) => ({ role, content })),
     })
   } catch (e) {
-    if (e instanceof Anthropic.AuthenticationError) console.error('[elf] ANTHROPIC_API_KEY не подходит (401)')
-    else if (e instanceof Anthropic.RateLimitError) console.error('[elf] лимит запросов Claude API (429)')
-    else if (e instanceof Anthropic.APIError) console.error('[elf] Claude API:', e.status, e.message)
+    if (e instanceof Anthropic.AuthenticationError) console.error('[elf] ошибка: ANTHROPIC_API_KEY не подходит (401)')
+    else if (e instanceof Anthropic.RateLimitError) console.error('[elf] ошибка: лимит запросов Claude API (429)')
+    else if (e instanceof Anthropic.APIError)
+      console.error('[elf] ошибка Claude API:', e.status ?? 'нет связи', e.message)
     else console.error('[elf]', e?.message)
     throw new Error('UPSTREAM_ERROR')
   }
   // Модель отказалась отвечать: мягко возвращаем к подаркам готовым советом
-  if (msg.stop_reason === 'refusal') return { reply: localReply(history, language), mode: 'local' }
+  // Текст пользователя в лог не пишем, только модель, токены и id запроса (его видно в Console → Logs)
+  const u = msg.usage || {}
+  if (msg.stop_reason === 'refusal') {
+    console.log(`[elf] fallback: модель отказалась (${msg._request_id ?? '-'})`)
+    return { reply: localReply(history, language), mode: 'local' }
+  }
+  console.log(`[elf] claude ok: ${msg.model} in=${u.input_tokens} out=${u.output_tokens} ${msg._request_id ?? ''}`)
   const reply = msg.content
     .filter((b) => b.type === 'text')
     .map((b) => b.text)
