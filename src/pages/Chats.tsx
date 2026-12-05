@@ -1,0 +1,320 @@
+import { useLanguage } from '../language'
+import { translate, locale } from '../language'
+import { useEffect, useState, useRef } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { api, type Group } from '../api'
+import { TabBar, Icon, ICONS } from '../components/ui'
+type Message = { id: number; body: string; createdAt: string; mine: boolean; name: string }
+// SQLite datetime('now') is UTC; display dates and times in the viewer's local zone.
+const stamp = (s: string) => new Date(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(s) ? s.replace(' ', 'T') + 'Z' : s)
+const day = (s: string) => stamp(s).toLocaleDateString(locale(), { year: 'numeric', month: 'numeric', day: 'numeric' })
+const dateLabel = (s: string) =>
+  stamp(s).toLocaleDateString(locale(), {
+    day: 'numeric',
+    month: 'long',
+    ...(stamp(s).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}),
+  })
+const timeLabel = (s: string) => stamp(s).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
+export default function Chats() {
+  useLanguage()
+
+  const [params] = useSearchParams()
+  const [groups, G] = useState<Group[]>([])
+  const [active, A] = useState<number | null>(null)
+  const [kind, K] = useState(params.get('kind') === 'santa' ? 'santa' : '')
+  const [messages, M] = useState<Message[]>([])
+  const [text, T] = useState('')
+  const [err, E] = useState('')
+  const [busy, B] = useState(false)
+  const [previews, P] = useState<Record<string, Message>>({})
+  const [menu, Q] = useState<number | null>(null)
+  const scroll = useRef<HTMLElement>(null)
+  const nearBottom = useRef(true)
+  const currentPath = useRef('')
+  const request = useRef(0)
+  useEffect(() => {
+    api<Group[]>('/groups')
+      .then((gs) => {
+        G(gs)
+        A(gs.find((x) => x.id === Number(params.get('group')))?.id ?? gs[0]?.id ?? null)
+      })
+      .catch((e) => E(e.message))
+  }, [params])
+  const g = groups.find((x) => x.id === active)
+  const path = `/groups/${active}/chats/${kind}`
+  currentPath.current = path
+  async function load(p = path) {
+    const n = ++request.current
+    try {
+      const ms = await api<Message[]>(p)
+      if (currentPath.current === p && n === request.current) M(ms)
+    } catch (e) {
+      if (currentPath.current === p && n === request.current) E((e as Error).message)
+    }
+  }
+  useEffect(() => {
+    M([])
+    E('')
+    nearBottom.current = true
+    if (!kind || !active) return
+    let live = true
+    const refresh = () => {
+      if (live) void load(path)
+    }
+    refresh()
+    const t = setInterval(refresh, 3000)
+    return () => {
+      live = false
+      clearInterval(t)
+      request.current++
+    }
+  }, [path])
+  useEffect(() => {
+    if (kind && nearBottom.current && scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight
+  }, [messages, kind])
+  async function send() {
+    if (!text.trim() || busy) return
+    B(true)
+    E('')
+    try {
+      await api(path, 'POST', { body: text })
+      if (currentPath.current === path) {
+        T('')
+        nearBottom.current = true
+        await load()
+      }
+    } catch (e) {
+      if (currentPath.current === path) E((e as Error).message)
+    } finally {
+      B(false)
+    }
+  }
+  const rows = [
+    { key: 'general', name: translate('Общий чат'), sub: translate('Все участники группы') },
+    ...(g?.status === 'drawn'
+      ? [
+          { key: 'recipient', name: translate('Мой получатель'), sub: translate('Анонимный диалог') },
+          { key: 'santa', name: translate('Мой Санта'), sub: translate('Анонимный диалог') },
+        ]
+      : []),
+  ]
+  useEffect(() => {
+    if (!active || kind) return
+    let live = true
+    const keys = g?.status === 'drawn' ? ['general', 'recipient', 'santa'] : ['general']
+    P({})
+    const refresh = async () => {
+      const result = await Promise.all(
+        keys.map(async (key) => {
+          try {
+            const ms = await api<Message[]>(`/groups/${active}/chats/${key}`)
+            return [key, ms[ms.length - 1]] as const
+          } catch {
+            return [key, undefined] as const
+          }
+        }),
+      )
+      if (live) {
+        const next: Record<string, Message> = {}
+        for (const [key, m] of result) if (m) next[key] = m
+        P(next)
+      }
+    }
+    void refresh()
+    const t = setInterval(refresh, 10000)
+    return () => {
+      live = false
+      clearInterval(t)
+    }
+  }, [active, kind, g?.status])
+  useEffect(() => {
+    Q(null)
+  }, [path])
+  async function remove(m: Message) {
+    if (!confirm(translate('Удалить сообщение для всех участников этого диалога?'))) return
+    Q(null)
+    try {
+      await api(m.mine ? `${path}/${m.id}` : `/groups/${g?.id}/messages/${m.id}`, 'DELETE')
+      if (currentPath.current === path) await load()
+    } catch (e) {
+      if (currentPath.current === path) E((e as Error).message)
+    }
+  }
+  const selected = rows.find((x) => x.key === kind)
+  return (
+    <div className="screen chat-screen">
+      <header className="pad stack" style={{ paddingTop: 20 }}>
+        {kind ? (
+          <div className="chat-heading">
+            <button
+              className="back-round"
+              aria-label={translate('Назад')}
+              onClick={() => {
+                K('')
+                T('')
+              }}
+            >
+              <Icon d={ICONS.back} w={1.8} />
+            </button>
+            <div>
+              <h1 className="title">{selected?.name}</h1>
+              <span className="small">{selected?.sub}</span>
+            </div>
+          </div>
+        ) : (
+          <>
+            <h1 className="title">{translate('Чаты')}</h1>
+            <div className="tabs chat-group-tabs">
+              {groups.map((x) => (
+                <button
+                  key={x.id}
+                  aria-selected={active === x.id}
+                  onClick={() => {
+                    A(x.id)
+                    K('')
+                    T('')
+                  }}
+                >
+                  {x.name}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+      </header>
+      <main
+        className="scroll"
+        ref={scroll}
+        onScroll={(e) => {
+          const t = e.currentTarget
+          nearBottom.current = t.scrollHeight - t.scrollTop - t.clientHeight < 90
+        }}
+      >
+        {!kind && (
+          <Link to="/elf" className="elf-home-link" style={{ margin: 16 }}>
+            <span className="elf-symbol">
+              <Icon d={ICONS.sparkle} size={22} />
+            </span>
+            <span className="elf-home-copy">
+              <strong>{translate('Помощник-эльф')}</strong>
+              <span>{translate('Идеи подарков и праздников')}</span>
+            </span>
+            <span>›</span>
+          </Link>
+        )}
+        {!g && <div className="empty">{translate('Вступите в группу, чтобы общаться.')}</div>}
+        {g && !kind && (
+          <div className="dialog-list">
+            {rows.map((r) => {
+              const last = previews[r.key]
+              return (
+                <button className="dialog-row" key={r.key} onClick={() => K(r.key)}>
+                  <span className="dialog-avatar">
+                    <Icon
+                      d={r.key === 'general' ? ICONS.users : r.key === 'recipient' ? ICONS.gift : ICONS.chat}
+                      size={23}
+                      w={1.7}
+                    />
+                  </span>
+                  <span className="dialog-copy">
+                    <span className="dialog-title">{r.name}</span>
+                    <span className="dialog-preview">
+                      {last
+                        ? (last.mine ? translate('Вы: ') : r.key === 'general' ? last.name + ': ' : '') + last.body
+                        : r.sub}
+                    </span>
+                  </span>
+                  {last && (
+                    <time className="dialog-time">
+                      {day(last.createdAt) === day(new Date().toISOString())
+                        ? timeLabel(last.createdAt)
+                        : dateLabel(last.createdAt)}
+                    </time>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+        )}
+        {kind && (
+          <div className="pad chat-messages" style={{ paddingTop: 16 }}>
+            {!messages.length && <p className="muted">{translate('Начните разговор.')}</p>}
+            {messages.map((m, i) => {
+              const prev = messages[i - 1]
+              const newDay = !prev || day(prev.createdAt) !== day(m.createdAt)
+              return (
+                <div className="chat-entry" key={m.id}>
+                  {newDay && <div className="chat-date">{dateLabel(m.createdAt)}</div>}
+                  <div
+                    className={
+                      'message chat-bubble ' +
+                      (m.mine ? 'mine' : '') +
+                      (!newDay && prev.mine === m.mine && prev.name === m.name ? ' consecutive' : '')
+                    }
+                  >
+                    {kind === 'general' && !m.mine && (newDay || prev.mine || prev.name !== m.name) && (
+                      <strong className="chat-sender">{m.name}</strong>
+                    )}
+                    <span className="multiline">{m.body}</span>
+                    <span className="chat-time">
+                      {timeLabel(m.createdAt)}
+                      {m.mine && (
+                        <span aria-label={translate('Отправлено на сервер')} title={translate('Отправлено на сервер')}>
+                          {' '}
+                          ✓
+                        </span>
+                      )}
+                    </span>
+                    {(m.mine || (kind === 'general' && g?.isOrganizer)) && (
+                      <div className="message-actions">
+                        <button
+                          className="message-menu"
+                          aria-label={translate('Действия с сообщением')}
+                          aria-expanded={menu === m.id}
+                          onClick={() => Q(menu === m.id ? null : m.id)}
+                        >
+                          ···
+                        </button>
+                        {menu === m.id && (
+                          <button className="message-remove" onClick={() => remove(m)}>
+                            <Icon d={ICONS.trash} size={15} />
+                            {translate('Удалить')}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+        {err && <div className="pad error">{translate(err)}</div>}
+      </main>
+      {kind && (
+        <form
+          className="chat-composer"
+          onSubmit={(e) => {
+            e.preventDefault()
+            send()
+          }}
+          style={{ paddingBottom: 12 }}
+        >
+          <textarea
+            className="box-input"
+            rows={1}
+            aria-label={translate('Сообщение')}
+            maxLength={4000}
+            placeholder={translate('Сообщение')}
+            value={text}
+            onChange={(e) => T(e.target.value)}
+          />
+          <button className="btn red" aria-label={translate('Отправить')} disabled={busy || !text.trim()}>
+            <Icon d={ICONS.send} />
+          </button>
+        </form>
+      )}
+      {!kind && <TabBar />}
+    </div>
+  )
+}

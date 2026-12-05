@@ -1,0 +1,436 @@
+import { useLanguage } from '../language'
+import { translate, locale, tr } from '../language'
+import { useCallback, useEffect, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { api, fmtDate, fmtMoney, type GroupFull } from '../api'
+import { Avatar, Header, Icon, ICONS, TabBar } from '../components/ui'
+import { CATEGORIES } from '../data'
+import { useUser } from '../App'
+import Countdown from '../components/Countdown'
+import DrawReveal from '../components/DrawReveal'
+
+export function Tags({ likes, dislikes }: { likes: string[]; dislikes: string[] }) {
+  useLanguage()
+
+  return (
+    <div className="stack">
+      {likes.length > 0 && (
+        <>
+          <h2>{translate('Что нравится')}</h2>
+          <div className="chips">
+            {likes.map((k) => (
+              <button type="button" key={k} className="chip" aria-pressed={true} disabled>
+                {CATEGORIES[k]?.[1] ?? k}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {dislikes.length > 0 && (
+        <>
+          <h2>{translate('Точно не дарить')}</h2>
+          <div className="chips">
+            {dislikes.map((k) => (
+              <button type="button" key={k} className="chip no" aria-pressed={true} disabled>
+                {CATEGORIES[k]?.[1] ?? k}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+export default function Group() {
+  useLanguage()
+
+  const { id } = useParams()
+  const nav = useNavigate()
+  const { user } = useUser()
+  const [g, setG] = useState<GroupFull | null>(null)
+  const [err, setErr] = useState('')
+  const [copied, setCopied] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [reveal, setReveal] = useState(false)
+  const [opened, setOpened] = useState(false)
+  const seenKey = `santa_revealed_${id}_${user?.id}_${g?.drawVersion ?? 0}`
+
+  const load = useCallback(
+    () =>
+      api<GroupFull>('/groups/' + id)
+        .then(setG)
+        .catch((e) => setErr(e.message)),
+    [id],
+  )
+  useEffect(() => {
+    load()
+    const t = setInterval(load, 10000)
+    return () => clearInterval(t)
+  }, [load])
+  // Анимацию показываем каждому участнику один раз, при первом открытии группы после жеребьёвки
+  useEffect(() => {
+    if (g?.recipient && !localStorage.getItem(seenKey)) setReveal(true)
+    if (!g?.recipient) setReveal(false)
+  }, [g, seenKey])
+  const closeReveal = () => {
+    localStorage.setItem(seenKey, '1')
+    setReveal(false)
+  }
+
+  async function draw() {
+    setErr('')
+    setBusy(true)
+    try {
+      await api('/groups/' + id + '/draw', 'POST')
+      await load()
+    } catch (e) {
+      setErr((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function action(path: string, method = 'POST', body?: unknown) {
+    setBusy(true)
+    setErr('')
+    try {
+      await api('/groups/' + id + path, method, body)
+      await load()
+    } catch (e) {
+      setErr((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  function copy() {
+    if (!g) return
+    const link = `${location.origin}/join/${g.code}`
+    navigator.clipboard?.writeText(
+      translate('Присоединяйся к Тайному Санте «') +
+        String(g.name) +
+        '»: ' +
+        String(link) +
+        translate(' (код ') +
+        String(g.code) +
+        ')',
+    )
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1500)
+  }
+
+  if (!g)
+    return (
+      <div className="screen">
+        <Header titleKey="Группа" onBack={() => nav('/')} />
+        {err && (
+          <div className="pad" style={{ paddingTop: 20 }}>
+            <div className="error">{translate(err)}</div>
+          </div>
+        )}
+      </div>
+    )
+  const r = g.recipient
+
+  return (
+    <div className="screen">
+      <Header
+        tone={r ? 'red' : 'green'}
+        title={g.name}
+        sub={`${fmtDate(g.date)}, ${fmtMoney(g.budget, g.budgetMin)}`}
+        onBack={() => nav('/')}
+      />
+      <main className="scroll" style={{ display: 'flex', flexDirection: 'column', gap: 16, padding: '20px 0 20px' }}>
+        <section className="pad">
+          <Countdown date={g.date} />
+        </section>
+        {g.exchangeOpen && (
+          <section className="pad">
+            <div className="card stack exchange-card">
+              <h2>{translate('Момент подарков')}</h2>
+              {!opened ? (
+                <>
+                  <div className="exchange-gift">
+                    <Icon d={ICONS.gift} size={64} w={1.5} />
+                  </div>
+                  <p>{translate('Время дарить радость!')}</p>
+                  <button className="btn red block" onClick={() => setOpened(true)}>
+                    {translate('Открыть праздничную коробку')}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <label className="row">
+                    <input
+                      type="checkbox"
+                      checked={g.received}
+                      disabled={busy}
+                      onChange={(e) => action('/exchange', 'PATCH', { received: e.target.checked })}
+                    />
+                    {translate(' Я получил подарок')}
+                  </label>
+                  <label className="row">
+                    <input
+                      type="checkbox"
+                      checked={g.revealConsent}
+                      disabled={busy}
+                      onChange={(e) => action('/exchange', 'PATCH', { revealConsent: e.target.checked })}
+                    />
+                    {translate(' Разрешить моему получателю узнать, кто его Санта')}
+                  </label>
+                  {g.santa ? (
+                    <div className="row">
+                      <Avatar name={g.santa.avatar} size={44} />
+                      <div className="grow">
+                        {translate('Твой Тайный Санта: ')}
+                        <strong>{g.santa.name}</strong>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="muted small">
+                      {translate('Имя дарителя появится после получения подарка и его согласия.')}
+                    </p>
+                  )}
+                  <Link className="btn ghost block" to={'/chats?group=' + g.id + '&kind=santa'}>
+                    {translate('Поблагодарить Санту')}
+                  </Link>
+                </>
+              )}
+            </div>
+          </section>
+        )}
+
+        {r && (
+          <section className="pad" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className="label-tag">
+              <Avatar name={r.avatar} size={64} />
+              <span style={{ fontSize: 15, fontWeight: 500 }} className="muted">
+                {translate('Вы Тайный Санта для')}
+              </span>
+              <span
+                className="display"
+                style={{ fontSize: 30, lineHeight: 1.1, color: 'var(--red)', overflowWrap: 'anywhere' }}
+              >
+                {r.name.toUpperCase()}
+              </span>
+              <span className="muted small">
+                {r.address || translate('Адрес скрыт, уточните в анонимном чате')}
+                {r.phone ? ' · ' + r.phone : ''}
+              </span>
+            </div>
+            {r.likes.length + r.dislikes.length > 0 ? (
+              <Tags likes={r.likes} dislikes={r.dislikes} />
+            ) : (
+              <span className="muted">{translate('Опрос пока не пройден')}</span>
+            )}
+            {r.wishNote && (
+              <div className="wish">
+                <span style={{ fontSize: 13, fontWeight: 700 }}>{translate('Пожелания')}</span>
+                <span style={{ lineHeight: 1.35 }}>{r.wishNote}</span>
+              </div>
+            )}
+            {r.wishItems.map((item, i) => (
+              <div className="wish" key={i}>
+                {item.title}
+                {item.url && (
+                  <a href={item.url} target="_blank" rel="noopener noreferrer">
+                    {translate('Ссылка на подарок')}
+                  </a>
+                )}
+              </div>
+            ))}
+            <label className="card">
+              <input
+                type="checkbox"
+                checked={g.purchased}
+                disabled={busy}
+                onChange={(e) => action('/progress', 'PATCH', { purchased: e.target.checked })}
+              />
+              {translate(' Подарок куплен')}
+            </label>
+            <Link className="btn ghost block" to={'/chats?group=' + g.id}>
+              {translate('Написать получателю')}
+            </Link>
+            <span className="muted small" style={{ textAlign: 'center' }}>
+              {translate('Кто чей Санта, не знает никто, даже организатор.')}
+            </span>
+            <button className="link" style={{ alignSelf: 'center', fontSize: 14 }} onClick={() => setReveal(true)}>
+              {translate('Показать жеребьёвку ещё раз')}
+            </button>
+          </section>
+        )}
+
+        {g.status === 'open' && (
+          <section className="pad">
+            <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 12, borderStyle: 'dashed' }}>
+              <div style={{ flex: 1 }}>
+                <span className="muted small">{translate('Код приглашения')}</span>
+                <div className="code" style={{ color: 'var(--red)' }}>
+                  {g.code}
+                </div>
+              </div>
+              <button className="btn ghost" onClick={copy} style={{ minHeight: 44, fontSize: 15, padding: '0 14px' }}>
+                <Icon d={ICONS.copy} size={16} />
+                {copied ? translate('Скопировано') : translate('Ссылка')}
+              </button>
+            </div>
+          </section>
+        )}
+
+        {err && (
+          <div className="pad">
+            <div className="error">{translate(err)}</div>
+          </div>
+        )}
+        {g.status === 'drawn' && (
+          <section className="pad stack">
+            <div className="card stack">
+              <h2>{translate('Подготовка подарков')}</h2>
+              <span>
+                {translate('Куплено: ')}
+                {g.progress}
+                {translate(' из ')}
+                {g.members}
+              </span>
+              <progress max={g.members} value={g.progress} />
+              <span>
+                {translate('Получено: ')}
+                {g.receivedCount}
+                {translate(' из ')}
+                {g.members}
+              </span>
+              <progress max={g.members} value={g.receivedCount} />
+            </div>
+            {g.isOrganizer && (
+              <button
+                className="btn ghost block"
+                disabled={busy}
+                onClick={() => {
+                  if (
+                    confirm(
+                      translate(
+                        'Отменить жеребьёвку? Все старые назначения и личные чаты будут удалены. Участники получат уведомление.',
+                      ),
+                    )
+                  )
+                    action('/reset')
+                }}
+              >
+                {translate('Отменить жеребьёвку')}
+              </button>
+            )}
+          </section>
+        )}
+        {g.isOrganizer && g.status === 'open' && (
+          <section className="pad">
+            <details className="card">
+              <summary>{translate('Исключения жеребьёвки')}</summary>
+              <p className="muted small">
+                {translate('Выберите, кто кому не должен дарить. Это ограничения, а не результаты.')}
+              </p>
+              {g.membersList.map((a) => (
+                <details key={a.id}>
+                  <summary>
+                    {tr(`${a.name} не дарит…`, `${a.name} сыйлық бермейді…`, `${a.name} cannot give to…`)}
+                  </summary>
+                  {g.membersList
+                    .filter((b) => b.id !== a.id)
+                    .map((b) => (
+                      <label className="row" key={b.id}>
+                        <input
+                          type="checkbox"
+                          disabled={busy}
+                          checked={g.exclusions.some((x) => x.giver === a.id && x.receiver === b.id)}
+                          onChange={(e) =>
+                            action('/exclusions', 'PUT', {
+                              exclusions: e.target.checked
+                                ? [...g.exclusions, { giver: a.id, receiver: b.id }]
+                                : g.exclusions.filter((x) => x.giver !== a.id || x.receiver !== b.id),
+                            })
+                          }
+                        />
+                        {b.name}
+                      </label>
+                    ))}
+                </details>
+              ))}
+            </details>
+          </section>
+        )}
+        <section className="participant-list">
+          <div className="section-label">
+            {translate('Участники · ')}
+            {g.membersList.length}
+          </div>
+          {g.membersList.map((m) => (
+            <div key={m.id} className="row" style={{ padding: '10px 20px' }}>
+              <Avatar name={m.avatar} size={40} />
+              <div className="grow">
+                <span style={{ fontWeight: 700 }}>
+                  {m.name}
+                  {m.id === user?.id && (
+                    <span className="muted" style={{ fontWeight: 400 }}>
+                      {translate(' (вы)')}
+                    </span>
+                  )}
+                </span>
+              </div>
+              <span className="small" style={{ color: m.quizDone ? 'var(--green)' : 'var(--muted)', fontWeight: 500 }}>
+                {m.quizDone ? translate('вишлист готов') : translate('без вишлиста')}
+              </span>
+              {g.isOrganizer && g.status === 'open' && m.id !== user?.id && (
+                <button
+                  className="link"
+                  disabled={busy}
+                  onClick={() => {
+                    if (confirm(translate('Исключить участника?'))) action('/members/' + m.id, 'DELETE')
+                  }}
+                >
+                  {translate('Исключить')}
+                </button>
+              )}
+            </div>
+          ))}
+        </section>
+
+        {g.status === 'open' && (
+          <section className="pad" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {err && <div className="error">{translate(err)}</div>}
+            {g.isOrganizer ? (
+              <>
+                <button className="btn red block" onClick={draw} disabled={busy || g.membersList.length < 3}>
+                  <Icon d={ICONS.shuffle} size={20} />
+                  {translate('Провести жеребьёвку\n                ')}
+                </button>
+                <span className="muted small" style={{ textAlign: 'center' }}>
+                  {g.membersList.length < 3
+                    ? translate('Нужно ещё ') + String(3 - g.membersList.length) + translate(', минимум 3 человека')
+                    : translate('После жеребьёвки новые люди вступить не смогут')}
+                </span>
+              </>
+            ) : (
+              <span className="muted" style={{ textAlign: 'center' }}>
+                {tr(
+                  `Ждём, когда ${g.organizerName} проведёт жеребьёвку`,
+                  `${g.organizerName} жеребе өткізгенін күтеміз`,
+                  `Waiting for ${g.organizerName} to run the draw`,
+                )}
+              </span>
+            )}
+            <Link to="/quiz" className="btn ghost block" style={{ marginTop: 6 }}>
+              {translate('Мой вишлист')}
+            </Link>
+          </section>
+        )}
+      </main>
+      <TabBar />
+      {reveal && r && (
+        <DrawReveal
+          members={g.membersList}
+          recipient={r}
+          budget={fmtMoney(g.budget, g.budgetMin)}
+          onClose={closeReveal}
+        />
+      )}
+    </div>
+  )
+}

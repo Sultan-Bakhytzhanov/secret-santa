@@ -1,0 +1,88 @@
+import './server/index.js'
+import { call } from './server/fake-express.js'
+import { db } from './server/db.js'
+import assert from 'node:assert/strict'
+assert.equal(
+  call('post', '/api/register', '', {
+    name: 'Mismatch',
+    email: 'mismatch@test.invalid',
+    password: '123456',
+    confirmPassword: '654321',
+  }).status,
+  400,
+)
+assert.equal(
+  call('post', '/api/register', '', { name: 'Missing', email: 'missing@test.invalid', password: '123456' }).status,
+  400,
+)
+const users = Array.from(
+    { length: 16 },
+    (_, i) =>
+      call('post', '/api/register', '', {
+        name: 'Test ' + i,
+        email: i + '@test.invalid',
+        password: '123456',
+        confirmPassword: '123456',
+      }).data,
+  ),
+  T = users.map((x) => x.token)
+assert(T.every(Boolean))
+const g = call('post', '/api/groups', T[0], { name: 'Test', date: '2099-12-25' }).data,
+  p = '/api/groups/' + g.id
+for (const t of T.slice(1, 15)) assert.equal(call('post', '/api/groups/join', t, { code: g.code }).status, 200)
+assert.equal(call('get', p, T[15]).status, 404)
+assert.equal(call('post', p + '/draw', T[0]).status, 200)
+const pairs = db.prepare('select * from assignments').all()
+assert.equal(pairs.length, 15)
+assert.equal(new Set(pairs.map((x) => x.receiver_id)).size, 15)
+assert(pairs.every((x) => x.giver_id !== x.receiver_id))
+assert(!('assignments' in call('get', p, T[0]).data))
+assert.equal(call('post', p + '/chats/general', T[1], { body: 'hello' }).status, 200)
+assert.equal(call('get', p + '/chats/general', T[0]).data[0].body, 'hello')
+assert(call('get', '/api/notifications', T[1]).data.length)
+assert.equal(call('post', '/api/notifications/read', T[1]).status, 200)
+assert(call('get', '/api/notifications', T[1]).data.every((n) => n.seen))
+assert.equal(call('patch', '/api/me', T[0], { avatar: 'data:image/svg+xml;base64,AAAA' }).status, 400)
+const avatar = 'data:image/jpeg;base64,/9j/2Q=='
+assert.equal(call('patch', '/api/me', T[0], { avatar }).status, 200)
+assert.equal(call('get', '/api/me', T[0]).data.avatar, avatar)
+assert.equal(call('patch', '/api/me', T[0], { avatar: 'tree' }).status, 200)
+assert.equal(call('get', '/api/me', T[0]).data.avatar, 'tree')
+assert.equal(call('patch', '/api/me', T[0], { wishNote: 'hello' }).status, 200)
+assert.equal(call('get', '/api/me', T[0]).data.wishNote, 'hello')
+assert.equal(db.prepare('pragma integrity_check').get().integrity_check, 'ok')
+assert.equal(db.prepare('pragma foreign_key_check').all().length, 0)
+const notice = call('get', '/api/notifications', T[1]).data[0]
+assert.equal(call('delete', '/api/notifications/' + notice.id, T[0]).status, 404)
+assert.equal(call('patch', '/api/notifications/' + notice.id, T[0]).status, 404)
+assert.equal(call('patch', '/api/notifications/' + notice.id, T[1]).status, 200)
+assert.equal(call('delete', '/api/notifications/' + notice.id, T[1]).status, 200)
+assert(!call('get', '/api/notifications', T[1]).data.some((n) => n.id === notice.id))
+const mid = call('get', p + '/chats/general', T[1]).data[0].id
+assert.equal(call('delete', p + '/chats/general/' + mid, T[2]).status, 404)
+assert.equal(call('delete', p + '/chats/general/' + mid, T[1]).status, 200)
+assert.equal(call('get', p + '/chats/general', T[0]).data.length, 0)
+assert.equal(call('post', p + '/chats/recipient', T[1], { body: 'secret' }).status, 200)
+const privateMid = call('get', p + '/chats/recipient', T[1]).data[0].id
+assert.equal(call('delete', p + '/chats/general/' + privateMid, T[1]).status, 404)
+assert.equal(call('delete', p + '/chats/recipient/' + privateMid, T[1]).status, 200)
+console.log('PASS: notification ownership, deletion, own message deletion and private chat scope')
+assert.equal(call('patch', p + '/exchange', T[0], { received: true }).status, 409)
+assert.equal(call('patch', p + '/exchange', T[15], { received: true }).status, 404)
+db.prepare("update groups set exchange_date='2020-01-01' where id=?").run(g.id)
+const pair = pairs[0],
+  giver = T[users.findIndex((u) => u.user.id === pair.giver_id)],
+  receiver = T[users.findIndex((u) => u.user.id === pair.receiver_id)]
+assert.equal(call('get', p, receiver).data.santa, null)
+assert.equal(call('patch', p + '/exchange', receiver, { received: true }).status, 200)
+assert.equal(call('get', p, receiver).data.santa, null)
+assert.equal(call('patch', p + '/exchange', giver, { revealConsent: true }).status, 200)
+assert.equal(call('get', p, receiver).data.santa.name, users.find((u) => u.user.id === pair.giver_id).user.name)
+assert.equal(call('get', p, receiver).data.receivedCount, 1)
+assert.equal(call('patch', p + '/exchange', giver, { revealConsent: false }).status, 200)
+assert.equal(call('get', p, receiver).data.santa, null)
+console.log('PASS: exchange date gate, consent, progress, outsider denial')
+db.close()
+console.log(
+  'PASS: 15-person draw, outsider denial, group chat, notices, avatar validation and persistence, wishlist, SQLite integrity',
+)

@@ -1,0 +1,193 @@
+// Встроенная в Node база SQLite (Node 22.13+), ничего не нужно компилировать
+import { DatabaseSync } from 'node:sqlite'
+import { fileURLToPath } from 'node:url'
+import path from 'node:path'
+
+import fs from 'node:fs'
+
+const dir = path.dirname(fileURLToPath(import.meta.url))
+// На Railway база лежит на томе: DATA_DIR=/data. Локально, как раньше, в корне проекта
+const dataDir = process.env.DATA_DIR || path.join(dir, '..')
+fs.mkdirSync(dataDir, { recursive: true })
+export const db = new DatabaseSync(path.join(dataDir, 'santa.db'))
+db.exec('pragma journal_mode = WAL; pragma foreign_keys = ON;')
+// Как в better-sqlite3: db.transaction(fn)() выполняет fn целиком или откатывает
+db.transaction =
+  (fn) =>
+  (...args) => {
+    db.exec('begin')
+    try {
+      const r = fn(...args)
+      db.exec('commit')
+      return r
+    } catch (e) {
+      db.exec('rollback')
+      throw e
+    }
+  }
+
+db.exec(`
+create table if not exists users (
+  id            integer primary key,
+  name          text not null,
+  phone         text not null default '',
+  email         text not null unique collate nocase,
+  address       text not null default '',
+  show_address  integer not null default 1,      -- показывать адрес своему Санте
+  avatar        text not null default 'tree',
+  pass_hash     text not null,
+  likes         text not null default '[]',       -- JSON: коды категорий
+  dislikes      text not null default '[]',
+  wish_note     text not null default '',
+  quiz_done     integer not null default 0,
+  created_at    text not null default (datetime('now'))
+);
+create table if not exists sessions (
+  token    text primary key,
+  user_id  integer not null references users(id) on delete cascade
+);
+create table if not exists groups (
+  id             integer primary key,
+  name           text not null,
+  budget         integer,
+  exchange_date  text,
+  code           text not null unique,
+  organizer_id   integer not null references users(id) on delete cascade,
+  status         text not null default 'open' check (status in ('open','drawn')),
+  created_at     text not null default (datetime('now'))
+);
+create table if not exists memberships (
+  group_id  integer not null references groups(id) on delete cascade,
+  user_id   integer not null references users(id) on delete cascade,
+  joined_at text not null default (datetime('now')),
+  primary key (group_id, user_id)
+);
+create table if not exists assignments (
+  group_id     integer not null references groups(id) on delete cascade,
+  giver_id     integer not null references users(id) on delete cascade,
+  receiver_id  integer not null references users(id) on delete cascade,
+  primary key (group_id, giver_id),
+  unique (group_id, receiver_id),
+  check (giver_id <> receiver_id)
+);
+`)
+
+// Additive migrations preserve existing rooms and assignments.
+for (const [table, column, definition] of [
+  ['groups', 'budget_min', 'integer'],
+  ['groups', 'draw_version', 'integer not null default 0'],
+  ['memberships', 'purchased', 'integer not null default 0'],
+  ['users', 'wish_items', "text not null default '[]'"],
+]) {
+  if (
+    !db
+      .prepare(`pragma table_info(${table})`)
+      .all()
+      .some((r) => r.name === column)
+  )
+    db.exec(`alter table ${table} add column ${column} ${definition}`)
+}
+db.exec(`
+create table if not exists messages (id integer primary key autoincrement, group_id integer not null references groups(id) on delete cascade, sender_id integer not null references users(id) on delete cascade, giver_id integer references users(id) on delete cascade, body text not null, created_at text not null default (datetime('now')));
+create table if not exists notifications (id integer primary key autoincrement, user_id integer not null references users(id) on delete cascade, group_id integer references groups(id) on delete cascade, body text not null, seen integer not null default 0, created_at text not null default (datetime('now')));
+create table if not exists removed_members (group_id integer references groups(id) on delete cascade, user_id integer references users(id) on delete cascade, primary key(group_id,user_id));
+create table if not exists support_tickets (id integer primary key autoincrement, user_id integer not null references users(id) on delete cascade, body text not null, created_at text not null default (datetime('now')));
+create table if not exists exclusions (group_id integer not null references groups(id) on delete cascade, giver_id integer not null references users(id) on delete cascade, receiver_id integer not null references users(id) on delete cascade, primary key(group_id,giver_id,receiver_id));
+create index if not exists messages_group on messages(group_id,giver_id,id);
+create index if not exists notifications_user on notifications(user_id,seen,id);
+`)
+
+// ---------- спецификация API v4: только добавления, старые данные не трогаем ----------
+const hasColumn = (table, column) =>
+  db
+    .prepare(`pragma table_info(${table})`)
+    .all()
+    .some((r) => r.name === column)
+for (const [table, column, definition] of [
+  ['users', 'dont_gift', "text not null default ''"],
+  ['users', 'sizes', "text not null default '{}'"],
+  ['groups', 'draw_date', 'text'],
+  ['groups', 'rules', "text not null default ''"],
+  ['groups', 'cover', "text not null default 'tree'"],
+  ['groups', 'revealed_at', 'text'],
+  ['memberships', 'received', 'integer not null default 0'],
+  ['memberships', 'reveal_consent', 'integer not null default 0'],
+  ['notifications', 'kind', "text not null default 'info'"],
+  ['notifications', 'link', "text not null default ''"],
+]) {
+  if (!hasColumn(table, column)) db.exec(`alter table ${table} add column ${column} ${definition}`)
+}
+
+// Переписка пары хранится без отправителя: (группа, даритель, направление, текст).
+// Старая таблица из ночной доработки хранила sender_id у всех сообщений, переносим её один раз.
+if (!hasColumn('messages', 'direction')) {
+  db.transaction(() => {
+    db.exec(`
+create table messages_v4 (
+  id         integer primary key autoincrement,
+  group_id   integer not null references groups(id) on delete cascade,
+  giver_id   integer references users(id) on delete cascade,   -- null: общий чат группы
+  direction  text check (direction in ('to_receiver','to_santa')), -- только у переписки пары
+  sender_id  integer references users(id) on delete set null,     -- только у общего чата
+  kind       text not null default 'text' check (kind in ('text','sticker')),
+  body       text not null,
+  created_at text not null default (datetime('now'))
+);
+insert into messages_v4 (id, group_id, giver_id, direction, sender_id, kind, body, created_at)
+  select id, group_id, giver_id,
+    case when giver_id is null then null when sender_id = giver_id then 'to_receiver' else 'to_santa' end,
+    case when giver_id is null then sender_id else null end,
+    'text', body, created_at
+  from messages;
+drop table messages;
+alter table messages_v4 rename to messages;
+create index if not exists messages_group on messages(group_id, giver_id, id);
+`)
+  })()
+}
+
+db.exec(`
+create table if not exists wish_items (
+  id         integer primary key autoincrement,
+  user_id    integer not null references users(id) on delete cascade,
+  title      text not null,
+  comment    text not null default '',
+  url        text not null default '',
+  price      integer,
+  image      text,
+  created_at text not null default (datetime('now'))
+);
+create index if not exists wish_items_user on wish_items(user_id, id);
+-- наборы исключений «не дарят друг другу»; рабочие запреты лежат в exclusions (в обе стороны)
+create table if not exists exclusion_sets (
+  group_id integer not null references groups(id) on delete cascade,
+  set_no   integer not null,
+  user_id  integer not null references users(id) on delete cascade,
+  primary key (group_id, set_no, user_id)
+);
+-- до какого сообщения человек дочитал чат: для unread в GET /api/chats
+create table if not exists chat_reads (
+  user_id  integer not null references users(id) on delete cascade,
+  group_id integer not null references groups(id) on delete cascade,
+  thread   text not null,
+  last_id  integer not null default 0,
+  primary key (user_id, group_id, thread)
+);
+-- что планировщик уже сделал, чтобы не повторять после перезапуска
+create table if not exists scheduler_log (key text primary key, done_at text not null default (datetime('now')));
+`)
+
+// Позиции вишлиста из ночной доработки жили JSON-строкой в users.wish_items. Переносим их в таблицу один раз
+for (const u of db.prepare("select id, wish_items from users where wish_items not in ('', '[]')").all()) {
+  let items = []
+  try {
+    items = JSON.parse(u.wish_items)
+  } catch {}
+  db.transaction(() => {
+    const ins = db.prepare('insert into wish_items (user_id, title, url) values (?,?,?)')
+    for (const x of Array.isArray(items) ? items : [])
+      if (typeof x?.title === 'string' && x.title.trim())
+        ins.run(u.id, x.title.trim(), typeof x.url === 'string' ? x.url : '')
+    db.prepare("update users set wish_items = '[]' where id = ?").run(u.id)
+  })()
+}

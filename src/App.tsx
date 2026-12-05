@@ -1,0 +1,96 @@
+import { translate, language, useLanguage } from './language'
+import { createContext, useContext, useEffect, useState, useCallback } from 'react'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { api, token, type User } from './api'
+import Settings, { usePreferences } from './pages/Settings'
+import Sprigs from './components/Sprigs'
+import Auth from './pages/Auth'
+import GiftoIntro from './components/GiftoIntro'
+import Quiz from './pages/Quiz'
+import Home from './pages/Home'
+import Join from './pages/Join'
+import Group from './pages/Group'
+import Profile from './pages/Profile'
+import Chats from './pages/Chats'
+import Wishlist from './pages/Wishlist'
+import Elf from './pages/Elf'
+import { Notifications, Support } from './pages/Extras'
+
+type Ctx = { lang: ReturnType<typeof language>; user: User | null; setUser: (u: User | null) => void }
+const UserCtx = createContext<Ctx>({ lang: 'ru', user: null, setUser: () => {} })
+export const useUser = () => useContext(UserCtx)
+
+export default function App() {
+  const lang = useLanguage()
+  const [user, setUser] = useState<User | null>(null)
+  const [prefs] = usePreferences()
+  const loc = useLocation()
+  const [intro, setIntro] = useState(prefs.motion && !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const finishIntro = useCallback(() => setIntro(false), [])
+  const [ready, setReady] = useState(!token.get())
+
+  useEffect(() => {
+    if (!token.get()) return
+    api<User>('/me')
+      .then(setUser)
+      .catch(() => token.set(null))
+      .finally(() => setReady(true))
+  }, [])
+
+  if (intro)
+    return (
+      <div className="app" data-theme={prefs.theme} data-motion={prefs.motion} data-snow={prefs.snow}>
+        <GiftoIntro onDone={finishIntro} />
+      </div>
+    )
+  if (!ready)
+    return (
+      <div className="app">
+        <div className="gifto-session" role="status">
+          {translate('Проверяем вход…')}
+        </div>
+      </div>
+    )
+  const need = (el: JSX.Element) => (user ? el : <Navigate to="/auth" replace />)
+
+  return (
+    <UserCtx.Provider value={{ lang, user, setUser }}>
+      <div
+        className="app gifto-shell"
+        data-theme={prefs.theme}
+        data-motion={prefs.motion}
+        data-snow={prefs.snow}
+        data-page={
+          loc.pathname === '/'
+            ? 'home'
+            : loc.pathname === '/chats' || loc.pathname === '/elf'
+              ? 'chat'
+              : loc.pathname === '/auth'
+                ? 'auth'
+                : loc.pathname === '/profile'
+                  ? 'profile'
+                  : 'user'
+        }
+      >
+        {user && prefs.theme === 'festive' && (
+          <Sprigs key={loc.pathname} motion={prefs.motion && prefs.branches} snow={prefs.snow} />
+        )}
+        <Routes>
+          <Route path="/auth" element={user ? <Navigate to="/" replace /> : <Auth />} />
+          <Route path="/quiz" element={need(<Quiz />)} />
+          <Route path="/" element={need(user && !user.quizDone ? <Navigate to="/quiz" replace /> : <Home />)} />
+          <Route path="/join/:code?" element={need(<Join />)} />
+          <Route path="/g/:id" element={need(<Group />)} />
+          <Route path="/wishlist" element={need(<Wishlist />)} />
+          <Route path="/notifications" element={need(<Notifications />)} />
+          <Route path="/support" element={need(<Support />)} />
+          <Route path="/settings" element={need(<Settings />)} />
+          <Route path="/profile" element={need(<Profile />)} />
+          <Route path="/chats" element={need(<Chats />)} />
+          <Route path="/elf" element={need(<Elf />)} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </div>
+    </UserCtx.Provider>
+  )
+}
