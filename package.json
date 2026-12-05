@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "concurrently -k -n api,web -c yellow,cyan \"node --watch server/index.js\" \"vite\"",
     "seed": "node server/seed.js",
-    "test": "node tests/regression.mjs && node tests/elf.mjs && node tests/spec-v4.mjs",
+    "test": "node tests/regression.mjs && node tests/elf.mjs && node tests/telegram.mjs && node tests/spec-v4.mjs",
     "test:spec": "node tests/spec-v4.mjs",
     "build": "tsc -b && vite build",
     "start": "node server/index.js"

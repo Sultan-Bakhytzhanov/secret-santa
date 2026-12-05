@@ -111,6 +111,30 @@ assert.deepEqual(Object.keys(pr[0]).sort(), ['count', 'emoji', 'mine'])
 assert.equal(call('delete', p + '/chats/general/' + rmid, T[1]).status, 200)
 assert.equal(db.prepare('select count(*) as n from message_reactions where message_id = ?').get(rmid).n, 0)
 console.log('PASS: reactions toggle, counts without user ids, chat scope, cascade on delete')
+// Поддержка: при заданном боте и упавшем Telegram обращение всё равно сохраняется и форма получает 200
+{
+  const realFetch = globalThis.fetch
+  const errLog = console.error
+  let tgCalls = 0
+  console.error = () => {}
+  globalThis.fetch = async () => {
+    tgCalls++
+    throw new TypeError('fetch failed')
+  }
+  process.env.TELEGRAM_BOT_TOKEN = 'test-token'
+  process.env.SUPPORT_CHAT_ID = '-1'
+  const r = call('post', '/api/support', T[1], { body: 'Помогите', page: 'https://x/support' })
+  assert.equal(r.status, 200)
+  assert(r.data.id)
+  await new Promise((res) => setTimeout(res, 20))
+  assert.equal(tgCalls, 1)
+  assert.equal(call('get', '/api/support', T[1]).data[0].body, 'Помогите')
+  delete process.env.TELEGRAM_BOT_TOKEN
+  delete process.env.SUPPORT_CHAT_ID
+  globalThis.fetch = realFetch
+  console.error = errLog
+  console.log('PASS: support ticket saved and forwarded, Telegram failure does not break the form')
+}
 db.close()
 console.log(
   'PASS: 15-person draw, outsider denial, group chat, notices, avatar validation and persistence, wishlist, SQLite integrity',

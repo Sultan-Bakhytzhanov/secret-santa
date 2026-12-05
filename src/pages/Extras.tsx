@@ -161,7 +161,7 @@ export function Support() {
     B(true)
     E('')
     try {
-      const r = await api<{ id: number }>('/support', 'POST', { body: text })
+      const r = await api<{ id: number }>('/support', 'POST', { body: text, page: window.location.href })
       O(r.id)
       T('')
       await load()

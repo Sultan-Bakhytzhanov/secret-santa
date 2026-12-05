@@ -11,7 +11,7 @@ try {
   writeFileSync(join(tmp, 'package.json'), '{"type":"module"}')
   // Настоящие пакеты (например, @anthropic-ai/sdk для elf.js) берутся из node_modules проекта
   symlinkSync(join(root, 'node_modules'), join(tmp, 'node_modules'), 'junction')
-  for (const f of ['db.js', 'lib.js', 'spec.js', 'scheduler.js', 'elf.js', 'demo.js'])
+  for (const f of ['db.js', 'lib.js', 'spec.js', 'scheduler.js', 'elf.js', 'demo.js', 'telegram.js'])
     copyFileSync(join(root, 'server', f), join(tmp, 'server', f))
   copyFileSync(join(root, 'tests/fake-express.mjs'), join(tmp, 'server/fake-express.js'))
   writeFileSync(

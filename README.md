@@ -17,12 +17,12 @@ npm run dev
 
 ## Демо-аккаунты (после `npm run seed`)
 
-| Почта | Пароль | Роль |
-| --- | --- | --- |
-| timur@demo.kz | 123456 | организатор группы «Офис 2026» |
-| aigerim@demo.kz | 123456 | участник |
-| marat@demo.kz | 123456 | участник |
-| dana@demo.kz | 123456 | участник |
+| Почта           | Пароль | Роль                           |
+| --------------- | ------ | ------------------------------ |
+| timur@demo.kz   | 123456 | организатор группы «Офис 2026» |
+| aigerim@demo.kz | 123456 | участник                       |
+| marat@demo.kz   | 123456 | участник                       |
+| dana@demo.kz    | 123456 | участник                       |
 
 Код группы: **DEMO26**. `npm run seed` всё стирает и создаёт заново, так что демо можно повторять.
 
@@ -70,6 +70,10 @@ npm run dev
 - `public/gifto/logo-3d.png` и `logo-3d-white.png`: новые объёмные логотипы, в интерфейсе пока не подключены.
 - Проверено: `npm test` (старые сценарии, вручение, эльф, спецификация v4), `npm run build`.
 
+## Поддержка в Telegram
+
+`server/telegram.js`: обращения из формы поддержки сохраняются в базу и, если заданы `TELEGRAM_BOT_TOKEN` и `SUPPORT_CHAT_ID`, пересылаются ботом в чат команды. На этом же модуле (`sendTelegram`) можно строить уведомления. Настройка: [docs/deploy-railway.md](docs/deploy-railway.md), раздел 6.
+
 ## Деплой на Railway
 
 Один сервис: `npm run build` собирает фронт в `dist`, `npm start` запускает Express, он отдаёт и API, и фронт. База SQLite лежит на томе Railway. Пошагово: [docs/deploy-railway.md](docs/deploy-railway.md).
@@ -80,4 +84,3 @@ npm run dev
 
 Новые адреса и формат ошибок описаны в [docs/backend-v4.md](docs/backend-v4.md). Текущий фронт работает как раньше,
 новые ответы включаются заголовком `X-Api-Version: 4`. Проверка: `npm test`.
-

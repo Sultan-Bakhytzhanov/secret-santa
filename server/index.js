@@ -36,6 +36,7 @@ import { registerSpecRoutes } from './spec.js'
 import { startScheduler } from './scheduler.js'
 import { askElf, validHistory } from './elf.js'
 import { insertDemo } from './demo.js'
+import { forwardSupport } from './telegram.js'
 
 const app = express()
 app.use(express.json({ limit: '256kb' }))
@@ -569,7 +570,18 @@ app.post('/api/support', auth, (req, res) => {
   const b = req.body?.body
   if (typeof b !== 'string' || !b.trim() || b.length > 5000) return bad(res, 'Введите обращение до 5000 символов')
   const r = db.prepare('insert into support_tickets (user_id, body) values (?,?)').run(req.user.id, b.trim())
-  res.json({ id: Number(r.lastInsertRowid) })
+  const id = Number(r.lastInsertRowid)
+  // Копия в Telegram-чат команды, если заданы TELEGRAM_BOT_TOKEN и SUPPORT_CHAT_ID. Ответ пользователю не ждёт Telegram
+  const page = typeof req.body?.page === 'string' ? req.body.page.slice(0, 300) : ''
+  void forwardSupport({
+    id,
+    name: req.user.name,
+    email: req.user.email,
+    body: b.trim(),
+    page: page || req.headers.referer || '',
+    userAgent: req.headers['user-agent'] || '',
+  })
+  res.json({ id })
 })
 app.get('/api/support', auth, (req, res) =>
   res.json(
