@@ -3677,3 +3677,46 @@ html {
 .home-days {
   font-variant-numeric: tabular-nums;
 }
+
+/* Профиль: портрет по центру, выбор аватарки открывается кнопкой справа снизу */
+.gifto-shell .profile-identity.profile-identity-center {
+  flex-direction: column;
+  text-align: center;
+  gap: 10px;
+}
+.profile-identity-center .profile-identity-copy {
+  flex: none;
+  width: 100%;
+}
+.profile-avatar-wrap {
+  position: relative;
+  flex: none;
+}
+.gifto-shell .profile-identity-center .profile-avatar-frame {
+  width: 108px;
+  height: 108px;
+}
+.profile-avatar-edit {
+  position: absolute;
+  right: 0;
+  bottom: 2px;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid #26352b;
+  background: #f2e8d8;
+  color: #26352b;
+  cursor: pointer;
+}
+.profile-avatar-edit:focus-visible {
+  outline: 2px solid var(--mustard);
+  outline-offset: 2px;
+}
+.gifto-shell[data-theme='light'] .profile-avatar-edit {
+  border-color: #f2e8d8;
+  background: #31543d;
+  color: #f2e8d8;
+}

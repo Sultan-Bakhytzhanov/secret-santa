@@ -54,7 +54,8 @@ export default function Group() {
   const [busy, setBusy] = useState(false)
   const [reveal, setReveal] = useState(false)
   const [opened, setOpened] = useState(false)
-  const seenKey = `santa_revealed_${id}_${user?.id}_${g?.drawVersion ?? 0}`
+  // createdAt в ключе: после пересоздания базы id группы и drawVersion повторяются, и анимация считалась бы уже показанной
+  const seenKey = `santa_revealed_${id}_${user?.id}_${g?.createdAt ?? ''}_${g?.drawVersion ?? 0}`
 
   const load = useCallback(
     () =>

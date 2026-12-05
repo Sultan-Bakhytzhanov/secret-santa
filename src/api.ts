@@ -27,6 +27,7 @@ export type Group = {
   organizerName: string
   isOrganizer: boolean
   already?: boolean
+  createdAt?: string
 }
 export type Member = { id: number; name: string; avatar: string; quizDone: boolean }
 export type Recipient = {

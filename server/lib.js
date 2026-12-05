@@ -131,6 +131,8 @@ export const groupOut = (g, uid, v4 = false) => ({
   organizerName: g.organizer_name,
   isOrganizer: g.organizer_id === uid,
   cover: g.cover || 'tree',
+  // Нужен фронту, чтобы отличать группы после пересоздания базы (id и drawVersion повторяются)
+  createdAt: g.created_at,
 })
 
 export function groupAccess(req, res, next) {

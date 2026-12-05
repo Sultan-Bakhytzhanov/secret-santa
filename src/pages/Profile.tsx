@@ -15,6 +15,8 @@ export default function Profile() {
   const [f, setF] = useState({ name: user!.name, phone: user!.phone, address: user!.address })
   const [err, setErr] = useState('')
   const [photoBusy, setPhotoBusy] = useState(false)
+  // Выбор аватарки скрыт, открывается кнопкой с карандашом у портрета
+  const [pickAvatar, setPickAvatar] = useState(false)
   const [confirmDel, setConfirmDel] = useState(false)
   const [rooms, setRooms] = useState<(Group & { recipientName: string | null })[]>([])
   useEffect(() => {
@@ -52,7 +54,7 @@ export default function Profile() {
       ctx.fillRect(0, 0, 256, 256)
       const side = Math.min(im.width, im.height)
       ctx.drawImage(im, (im.width - side) / 2, (im.height - side) / 2, side, side, 0, 0, 256, 256)
-      await patch({ avatar: c.toDataURL('image/jpeg', 0.82) })
+      if (await patch({ avatar: c.toDataURL('image/jpeg', 0.82) })) setPickAvatar(false)
     } catch (e) {
       setErr((e as Error).message)
     } finally {
@@ -103,45 +105,59 @@ export default function Profile() {
         <div className="profile-heading">
           <h1 className="title">{translate('Профиль')}</h1>
         </div>
-        <header className="pad profile-identity">
-          <span className="profile-avatar-frame">
-            <Avatar name={user.avatar} size={76} />
-          </span>
+        <header className="pad profile-identity profile-identity-center">
+          <div className="profile-avatar-wrap">
+            <span className="profile-avatar-frame">
+              <Avatar name={user.avatar} size={96} />
+            </span>
+            <button
+              className="profile-avatar-edit"
+              aria-label={translate('Изменить аватарку')}
+              aria-expanded={pickAvatar}
+              onClick={() => setPickAvatar((v) => !v)}
+            >
+              <Icon d={pickAvatar ? ICONS.close : ICONS.edit} size={16} />
+            </button>
+          </div>
           <div className="profile-identity-copy">
             <h2 className="profile-name">{user.name}</h2>
             <span className="profile-email">{user.email}</span>
           </div>
         </header>
 
-        <div className="profile-avatar-panel">
-          <h2 className="profile-avatar-title">{translate('Аватарка')}</h2>
-          <div className="profile-avatar-options" role="radiogroup" aria-label={translate('Аватарки')}>
-            {AVATAR_KEYS.map((k) => (
-              <button
-                key={k}
-                role="radio"
-                aria-checked={user.avatar === k}
-                aria-label={translate('Аватарка ') + k}
-                onClick={() => patch({ avatar: k })}
-                className="profile-avatar-choice"
-              >
-                <Avatar name={k} size={40} />
-              </button>
-            ))}
+        {pickAvatar && (
+          <div className="profile-avatar-panel">
+            <h2 className="profile-avatar-title">{translate('Аватарка')}</h2>
+            <div className="profile-avatar-options" role="radiogroup" aria-label={translate('Аватарки')}>
+              {AVATAR_KEYS.map((k) => (
+                <button
+                  key={k}
+                  role="radio"
+                  aria-checked={user.avatar === k}
+                  aria-label={translate('Аватарка ') + k}
+                  onClick={async () => {
+                    if (await patch({ avatar: k })) setPickAvatar(false)
+                  }}
+                  className="profile-avatar-choice"
+                >
+                  <Avatar name={k} size={40} />
+                </button>
+              ))}
+            </div>
+            <label className="photo-upload profile-photo-upload">
+              {photoBusy ? translate('Обработка…') : translate('Загрузить своё фото')}
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                disabled={photoBusy}
+                onChange={(e) => {
+                  void photo(e.target.files?.[0])
+                  e.target.value = ''
+                }}
+              />
+            </label>
           </div>
-          <label className="photo-upload profile-photo-upload">
-            {photoBusy ? translate('Обработка…') : translate('Загрузить своё фото')}
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              disabled={photoBusy}
-              onChange={(e) => {
-                void photo(e.target.files?.[0])
-                e.target.value = ''
-              }}
-            />
-          </label>
-        </div>
+        )}
 
         <section className="card profile-data-card">
           <div className="profile-data-heading">
