@@ -199,3 +199,22 @@ for (const u of db.prepare("select id, wish_items from users where wish_items no
     db.prepare("update users set wish_items = '[]' where id = ?").run(u.id)
   })()
 }
+
+// ---------- чат поддержки: переписка пользователя с командой Gifto через Telegram-группу ----------
+// support_messages: сообщения пользователя (from_staff = 0) и ответы команды (from_staff = 1).
+// support_tg: какое сообщение в группе Telegram к какому пользователю относится, чтобы Reply нашёл адресата.
+// kv: мелкие настройки сервера, например offset long polling у бота
+db.exec(`
+create table if not exists support_messages (id integer primary key autoincrement, user_id integer not null references users(id) on delete cascade, body text not null, from_staff integer not null default 0, staff_name text not null default '', created_at text not null default (datetime('now')));
+create index if not exists support_messages_user on support_messages(user_id,id);
+create table if not exists support_tg (chat_id text not null, message_id integer not null, user_id integer not null references users(id) on delete cascade, primary key(chat_id,message_id));
+create table if not exists kv (key text primary key, value text not null);
+`)
+// Старые обращения (одна таблица support_tickets) переносим в переписку один раз
+if (!db.prepare("select 1 from kv where key = 'support_migrated'").get())
+  db.transaction(() => {
+    db.exec(
+      'insert into support_messages (user_id, body, created_at) select user_id, body, created_at from support_tickets order by id',
+    )
+    db.prepare("insert into kv (key, value) values ('support_migrated', '1')").run()
+  })()

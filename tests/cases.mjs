@@ -135,6 +135,124 @@ console.log('PASS: reactions toggle, counts without user ids, chat scope, cascad
   console.error = errLog
   console.log('PASS: support ticket saved and forwarded, Telegram failure does not break the form')
 }
+{
+  // Чат поддержки: сообщение уходит в группу, Reply из группы возвращается пользователю
+  const { handleUpdate } = await import('./server/support.js')
+  const realFetch = globalThis.fetch
+  const calls = []
+  let nextId = 500
+  globalThis.fetch = async (url, opts) => {
+    const body = JSON.parse(opts.body)
+    calls.push({ method: url.split('/').pop(), body })
+    return { ok: true, json: async () => ({ ok: true, result: { message_id: nextId++ } }) }
+  }
+  process.env.TELEGRAM_BOT_TOKEN = 'test-token'
+  process.env.SUPPORT_CHAT_ID = '-100777'
+  const uid = users[2].user.id
+  const sent = call('post', '/api/support/messages', T[2], { body: 'Не открывается группа <b>', page: 'https://x/g/1' })
+  assert.equal(sent.status, 201)
+  assert.equal(sent.data.mine, true)
+  await new Promise((res) => setTimeout(res, 20))
+  const fwd = calls.find((c) => c.method === 'sendMessage')
+  assert.equal(fwd.body.chat_id, '-100777')
+  assert.match(fwd.body.text, new RegExp('#u' + uid))
+  assert.match(fwd.body.text, /Не открывается группа &lt;b&gt;/)
+  assert.match(fwd.body.text, /Reply/)
+  // Второе сообщение подряд без страницы и подсказки
+  call('post', '/api/support/messages', T[2], { body: 'И ещё' })
+  await new Promise((res) => setTimeout(res, 20))
+  assert.doesNotMatch(calls.filter((c) => c.method === 'sendMessage')[1].body.text, /Reply/)
+  const chat = { id: -100777, type: 'supergroup' }
+  const staff = { id: 9, is_bot: false, first_name: 'Ди' }
+  // Reply на пересланное сообщение (message_id 500)
+  assert.equal(
+    await handleUpdate({
+      update_id: 1,
+      message: { message_id: 900, chat, from: staff, text: 'Уже чиним', reply_to_message: { message_id: 500 } },
+    }),
+    'delivered',
+  )
+  // Reply на ответ команды тоже доходит, как и Reply на текст с меткой #u
+  assert.equal(
+    await handleUpdate({
+      update_id: 2,
+      message: { message_id: 901, chat, from: staff, text: 'Готово', reply_to_message: { message_id: 900 } },
+    }),
+    'delivered',
+  )
+  assert.equal(
+    await handleUpdate({
+      update_id: 3,
+      message: {
+        message_id: 902,
+        chat,
+        from: staff,
+        text: 'Ещё',
+        reply_to_message: { message_id: 1, text: `Х\n#u${uid} · …` },
+      },
+    }),
+    'delivered',
+  )
+  // Чужой чат, сообщение без Reply, неизвестный адресат, бот, фото без подписи
+  assert.equal(
+    await handleUpdate({
+      message: { message_id: 1, chat: { id: 5 }, from: staff, text: 'x', reply_to_message: { message_id: 500 } },
+    }),
+    'skip',
+  )
+  assert.equal(await handleUpdate({ message: { message_id: 2, chat, from: staff, text: 'просто болтаем' } }), 'skip')
+  assert.equal(
+    await handleUpdate({
+      message: { message_id: 3, chat, from: staff, text: 'x', reply_to_message: { message_id: 4242 } },
+    }),
+    'unknown',
+  )
+  assert.equal(
+    await handleUpdate({
+      message: { message_id: 4, chat, from: { is_bot: true }, text: 'x', reply_to_message: { message_id: 500 } },
+    }),
+    'skip',
+  )
+  assert.equal(
+    await handleUpdate({
+      message: { message_id: 5, chat, from: staff, photo: [{}], reply_to_message: { message_id: 500 } },
+    }),
+    'no-text',
+  )
+  assert(calls.some((c) => c.method === 'setMessageReaction' && c.body.message_id === 900))
+  // Пользователь видит переписку и уведомление; открыл чат — уведомления прочитаны
+  const n = db.prepare("select * from notifications where user_id = ? and kind = 'support'").all(uid)
+  assert.equal(n.length, 3)
+  assert.equal(n[0].link, '/support')
+  assert.match(n[0].body, /^Поддержка ответила: Уже чиним/)
+  const hist = call('get', '/api/support/messages', T[2]).data
+  assert.deepEqual(
+    hist.map((m) => [m.body, m.fromSupport]),
+    [
+      ['Не открывается группа <b>', false],
+      ['И ещё', false],
+      ['Уже чиним', true],
+      ['Готово', true],
+      ['Ещё', true],
+    ],
+  )
+  assert(!JSON.stringify(hist).includes('Ди'))
+  assert.equal(
+    db.prepare("select count(*) as c from notifications where user_id = ? and kind = 'support' and seen = 0").get(uid)
+      .c,
+    0,
+  )
+  // Другой пользователь чужую переписку не видит; лимит частоты
+  assert.equal(call('get', '/api/support/messages', T[3]).data.length, 0)
+  assert.equal(call('post', '/api/support/messages', T[3], { body: '' }).status, 400)
+  for (let i = 0; i < 10; i++) call('post', '/api/support/messages', T[4], { body: 'спам ' + i })
+  assert.equal(call('post', '/api/support/messages', T[4], { body: 'ещё' }).status, 429)
+  await new Promise((res) => setTimeout(res, 20))
+  delete process.env.TELEGRAM_BOT_TOKEN
+  delete process.env.SUPPORT_CHAT_ID
+  globalThis.fetch = realFetch
+  console.log('PASS: support chat forwards to Telegram, Reply comes back with a notification, anonymity of staff names')
+}
 db.close()
 console.log(
   'PASS: 15-person draw, outsider denial, group chat, notices, avatar validation and persistence, wishlist, SQLite integrity',

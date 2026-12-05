@@ -9,8 +9,9 @@ export type ServerEvent =
   | { type: 'message'; groupId: number; thread: Thread; change?: 'new' | 'deleted' | 'reaction' }
   | { type: 'notification'; unread: number }
   | { type: 'group'; groupId: number; status: string }
+  | { type: 'support'; change?: 'new' }
 
-const TYPES = ['message', 'notification', 'group'] as const
+const TYPES = ['message', 'notification', 'group', 'support'] as const
 const listeners = new Set<(e: ServerEvent) => void>()
 let es: EventSource | null = null
 let live = false

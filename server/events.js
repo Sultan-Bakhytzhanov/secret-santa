@@ -4,7 +4,7 @@
 //   message      { groupId, thread, change }  thread с точки зрения получателя: group | recipient | santa
 //   notification { unread }
 //   group        { groupId, status }
-// Дальше сюда же ляжет чат поддержки: publish(uid, { type: 'support', ... }) при ответе из Telegram.
+//   support      { change }  новое сообщение в чате поддержки (server/support.js)
 import { randomBytes } from 'node:crypto'
 import { db } from './db.js'
 

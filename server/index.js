@@ -36,7 +36,7 @@ import { registerSpecRoutes } from './spec.js'
 import { startScheduler } from './scheduler.js'
 import { askElf, validHistory } from './elf.js'
 import { insertDemo } from './demo.js'
-import { forwardSupport } from './telegram.js'
+import { userWrites, supportHistory, markSupportSeen, startSupportBot } from './support.js'
 import { subscribe, chatChanged, groupChanged, notificationsChanged, issueTicket, redeemTicket } from './events.js'
 
 const app = express()
@@ -551,7 +551,7 @@ app.get('/api/notifications', auth, legacyOnly, (req, res) =>
   res.json(
     db
       .prepare(
-        'select id, group_id as groupId, body, seen, created_at as createdAt from notifications where user_id = ? order by id desc limit 100',
+        'select id, group_id as groupId, body, seen, link, created_at as createdAt from notifications where user_id = ? order by id desc limit 100',
       )
       .all(req.user.id),
   ),
@@ -596,29 +596,46 @@ app.post('/api/elf', auth, async (req, res) => {
   }
 })
 
-// ---------- поддержка ----------
-app.post('/api/support', auth, (req, res) => {
+// ---------- поддержка: чат с командой Gifto (server/support.js) ----------
+const supportSent = new Map() // uid -> отметки времени, чтобы не залить группу Telegram
+function supportWrite(req, res) {
   const b = req.body?.body
-  if (typeof b !== 'string' || !b.trim() || b.length > 5000) return bad(res, 'Введите обращение до 5000 символов')
-  const r = db.prepare('insert into support_tickets (user_id, body) values (?,?)').run(req.user.id, b.trim())
-  const id = Number(r.lastInsertRowid)
-  // Копия в Telegram-чат команды, если заданы TELEGRAM_BOT_TOKEN и SUPPORT_CHAT_ID. Ответ пользователю не ждёт Telegram
+  if (typeof b !== 'string' || !b.trim() || b.length > 5000) {
+    bad(res, 'Введите сообщение до 5000 символов')
+    return null
+  }
+  const now = Date.now()
+  const recent = (supportSent.get(req.user.id) || []).filter((t) => now - t < 60000)
+  if (recent.length >= 10) {
+    bad(res, 'Слишком много сообщений подряд. Подождите минуту.', 429)
+    return null
+  }
+  supportSent.set(req.user.id, [...recent, now])
   const page = typeof req.body?.page === 'string' ? req.body.page.slice(0, 300) : ''
-  void forwardSupport({
-    id,
-    name: req.user.name,
-    email: req.user.email,
-    body: b.trim(),
+  return userWrites(req.user, b.trim(), {
     page: page || req.headers.referer || '',
     userAgent: req.headers['user-agent'] || '',
-  })
-  res.json({ id })
+  }).msg
+}
+app.get('/api/support/messages', auth, (req, res) => {
+  if (markSupportSeen(req.user.id)) notificationsChanged(req.user.id)
+  res.json(supportHistory(req.user.id))
+})
+app.post('/api/support/messages', auth, (req, res) => {
+  const m = supportWrite(req, res)
+  if (m) res.status(201).json(m)
+})
+// Старые адреса формы обращений: работают поверх той же переписки
+app.post('/api/support', auth, (req, res) => {
+  const m = supportWrite(req, res)
+  if (m) res.json({ id: m.id })
 })
 app.get('/api/support', auth, (req, res) =>
   res.json(
-    db
-      .prepare('select id, body, created_at as createdAt from support_tickets where user_id = ? order by id desc')
-      .all(req.user.id),
+    supportHistory(req.user.id)
+      .filter((m) => m.mine)
+      .reverse()
+      .map(({ id, body, createdAt }) => ({ id, body, createdAt })),
   ),
 )
 
@@ -652,4 +669,5 @@ if (process.env.SEED_DEMO === '1') insertDemo()
 app.listen(PORT, HOST, () => {
   console.log(`API работает: http://${HOST}:${PORT}/api/health`)
   startScheduler()
+  startSupportBot()
 })

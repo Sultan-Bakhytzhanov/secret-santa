@@ -5,8 +5,9 @@ import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../api'
 import { Header, Icon, ICONS } from '../components/ui'
 import { poll, useServerEvents } from '../live'
-type Notice = { id: number; groupId: number | null; body: string; seen: number; createdAt: string }
-type Ticket = { id: number; body: string; createdAt: string }
+import { autoGrow, sendsOnEnter } from '../components/composer'
+type Notice = { id: number; groupId: number | null; body: string; seen: number; link?: string; createdAt: string }
+type SupportMessage = { id: number; body: string; mine: boolean; fromSupport: boolean; createdAt: string }
 export function Notifications() {
   useLanguage()
 
@@ -65,7 +66,7 @@ export function Notifications() {
     return (
       <article className={'notice-item ' + (!n.seen ? 'is-new' : '')} key={n.id}>
         <span className="notice-symbol">
-          <Icon d={n.body.includes('сообщение') ? ICONS.chat : ICONS.bell} size={20} w={1.7} />
+          <Icon d={n.body.includes('сообщение') || n.link === '/support' ? ICONS.chat : ICONS.bell} size={20} w={1.7} />
         </span>
         <div className="notice-content">
           <div className="notice-body">{translate(n.body)}</div>
@@ -81,6 +82,7 @@ export function Notifications() {
                 {translate('Открыть группу')}
               </Link>
             )}
+            {n.link === '/support' && <Link to="/support">{translate('Открыть чат')}</Link>}
             {!n.seen && (
               <button disabled={busy} onClick={() => act('/notifications/' + n.id, 'PATCH')}>
                 {translate('Прочитано')}
@@ -146,75 +148,148 @@ export function Notifications() {
     </div>
   )
 }
+// Чат поддержки с командой Gifto. Сообщения уходят в Telegram-группу команды,
+// ответы приходят сюда и в колокольчик сразу через /api/events
+const stamp = (s: string) => new Date(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(s) ? s.replace(' ', 'T') + 'Z' : s)
+const supportDay = (s: string) => stamp(s).toLocaleDateString(locale(), { day: 'numeric', month: 'long' })
+const supportTime = (s: string) => stamp(s).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
 export function Support() {
   useLanguage()
   const nav = useNavigate()
   const [text, T] = useState('')
-  const [list, L] = useState<Ticket[]>([])
+  const [list, L] = useState<SupportMessage[]>([])
   const [err, E] = useState('')
   const [busy, B] = useState(false)
-  const [ok, O] = useState<number | null>(null)
+  const scroll = useRef<HTMLElement>(null)
+  const input = useRef<HTMLTextAreaElement>(null)
+  const nearBottom = useRef(true)
+  const count = useRef(0)
   const load = () =>
-    api<Ticket[]>('/support')
-      .then(L)
+    api<SupportMessage[]>('/support/messages')
+      .then((ms) => {
+        L(ms)
+        E('')
+      })
       .catch((e) => E(e.message))
   useEffect(() => {
     load()
+    return poll(load, 10000)
   }, [])
+  useServerEvents((e) => {
+    if (e.type === 'support') load()
+  })
+  // Новое сообщение: прокрутить вниз, если пользователь и так был внизу
+  useEffect(() => {
+    if (list.length !== count.current && (nearBottom.current || count.current === 0)) {
+      const el = scroll.current
+      if (el) el.scrollTop = el.scrollHeight
+    }
+    count.current = list.length
+  }, [list])
+  useEffect(() => autoGrow(input.current), [text])
   async function send() {
+    const body = text.trim()
+    if (!body || busy) return
     B(true)
     E('')
     try {
-      const r = await api<{ id: number }>('/support', 'POST', { body: text, page: window.location.href })
-      O(r.id)
+      const m = await api<SupportMessage>('/support/messages', 'POST', { body, page: window.location.href })
       T('')
-      await load()
+      nearBottom.current = true
+      L((ms) => (ms.some((x) => x.id === m.id) ? ms : [...ms, m]))
     } catch (e) {
       E((e as Error).message)
     } finally {
       B(false)
+      input.current?.focus()
     }
   }
   return (
-    <div className="screen">
-      <Header titleKey="Поддержка" onBack={() => nav('/profile')} />
-      <main className="scroll pad stack" style={{ paddingTop: 20 }}>
-        <p>{translate('Опишите проблему. Не отправляйте пароли или секретные коды.')}</p>
-        <textarea
-          className="box-input"
-          rows={6}
-          maxLength={5000}
-          value={text}
-          onChange={(e) => T(e.target.value)}
-          placeholder={translate('Что произошло?')}
-        />
-        <button className="btn pine block" disabled={busy || !text.trim()} onClick={send}>
-          {translate('Отправить обращение')}
-        </button>
-        {ok !== null && (
-          <p>
-            {translate('Обращение №')}
-            {ok}
-            {translate(' сохранено.')}
-          </p>
-        )}
-        {err && <div className="error">{translate(err)}</div>}
-        <h2>{translate('Мои обращения')}</h2>
-        {list.map((x) => (
-          <div className="card stack" key={x.id}>
-            <strong>
-              № {x.id}
-              {translate(' · принято')}
-            </strong>
-            <span className="multiline">{x.body}</span>
-            <span className="muted small">
-              {new Date(
-                /^\d{4}-\d{2}-\d{2} /.test(x.createdAt) ? x.createdAt.replace(' ', 'T') + 'Z' : x.createdAt,
-              ).toLocaleString(locale())}
+    <div className="screen chat-screen">
+      <header className="pad stack" style={{ paddingTop: 20 }}>
+        <div className="chat-heading">
+          <button className="back-round" aria-label={translate('Назад')} onClick={() => nav('/profile')}>
+            <Icon d={ICONS.back} w={1.8} />
+          </button>
+          <div>
+            <h1 className="title">{translate('Поддержка')}</h1>
+            <span className="small">{translate('Команда Gifto')}</span>
+          </div>
+        </div>
+      </header>
+      <main
+        className="scroll"
+        ref={scroll}
+        onScroll={(e) => {
+          const t = e.currentTarget
+          nearBottom.current = t.scrollHeight - t.scrollTop - t.clientHeight < 90
+        }}
+      >
+        <div className="pad chat-messages" style={{ paddingTop: 16 }}>
+          <div className="message chat-bubble support-intro">
+            <strong className="chat-sender">{translate('Команда Gifto')}</strong>
+            <span className="multiline">
+              {translate(
+                'Здравствуйте! Напишите, что случилось, и мы ответим здесь. Не отправляйте пароли или секретные коды.',
+              )}
             </span>
           </div>
-        ))}
+          {list.map((m, i) => {
+            const prev = list[i - 1]
+            const newDay = !prev || supportDay(prev.createdAt) !== supportDay(m.createdAt)
+            return (
+              <div className="chat-entry" key={m.id}>
+                {newDay && <div className="chat-date">{supportDay(m.createdAt)}</div>}
+                <div
+                  className={
+                    'message chat-bubble' +
+                    (m.mine ? ' mine' : '') +
+                    (!newDay && prev.mine === m.mine ? ' consecutive' : '')
+                  }
+                >
+                  {!m.mine && (newDay || prev.mine) && (
+                    <strong className="chat-sender">{translate('Команда Gifto')}</strong>
+                  )}
+                  <span className="multiline">{m.body}</span>
+                  <span className="chat-time">
+                    {supportTime(m.createdAt)}
+                    {m.mine && <span title={translate('Отправлено')}> ✓</span>}
+                  </span>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+        {err && <div className="pad error">{translate(err)}</div>}
       </main>
+      <form
+        className="chat-composer"
+        onSubmit={(e) => {
+          e.preventDefault()
+          send()
+        }}
+        style={{ paddingBottom: 12 }}
+      >
+        <textarea
+          className="box-input"
+          rows={1}
+          aria-label={translate('Сообщение')}
+          maxLength={5000}
+          placeholder={translate('Сообщение')}
+          ref={input}
+          value={text}
+          onChange={(e) => T(e.target.value)}
+          onKeyDown={(e) => {
+            if (sendsOnEnter(e)) {
+              e.preventDefault()
+              send()
+            }
+          }}
+        />
+        <button className="btn red" aria-label={translate('Отправить')} disabled={busy || !text.trim()}>
+          <Icon d={ICONS.send} />
+        </button>
+      </form>
     </div>
   )
 }

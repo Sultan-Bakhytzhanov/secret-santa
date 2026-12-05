@@ -7,7 +7,7 @@ assert.deepEqual(await sendTelegram('1', 'x', { token: '' }), { ok: false, skipp
 
 // Сообщение: экранирование HTML, время по Алматы, длинный текст обрезается
 const msg = supportMessage({
-  id: 7,
+  uid: 7,
   name: 'Ди <b>',
   email: 'di@x.kz',
   body: 'Не работает <script> & всё',
@@ -15,12 +15,15 @@ const msg = supportMessage({
   userAgent: 'Mozilla/5.0',
   at: new Date('2026-12-05T13:55:00Z'),
 })
-assert.match(msg, /Обращение в поддержку #7/)
-assert.match(msg, /Ди &lt;b&gt; &lt;di@x.kz&gt;/)
+assert.match(msg, /#u7 · /)
+assert.match(msg, /<b>Ди &lt;b&gt;<\/b> · di@x.kz/)
+assert.match(msg, /Страница: https:\/\/gifto.app\/support/)
+assert.match(msg, /Reply/)
+assert.doesNotMatch(supportMessage({ uid: 7, name: 'a', email: 'b', body: 'c', first: false }), /Страница|Reply/)
 assert.match(msg, /Не работает &lt;script&gt; &amp; всё/)
 assert.match(msg, /05\.12\.2026 18:55 \(Алматы\)/)
 assert.equal(almatyStamp(new Date('2026-12-31T20:30:00Z')), '01.01.2027 01:30')
-assert(supportMessage({ id: 1, name: 'a', email: 'b', body: 'x'.repeat(5000) }).length < 4096)
+assert(supportMessage({ uid: 1, name: 'a', email: 'b', body: 'x'.repeat(5000) }).length < 4096)
 
 // Отправка: правильный адрес и тело, токен не попадает в результат
 let sent
@@ -28,10 +31,10 @@ const ok = await sendTelegram('-100500', 'hi', {
   token: 'SECRET',
   fetchImpl: async (url, opts) => {
     sent = { url, body: JSON.parse(opts.body) }
-    return { ok: true, json: async () => ({ ok: true }) }
+    return { ok: true, json: async () => ({ ok: true, result: { message_id: 77 } }) }
   },
 })
-assert.deepEqual(ok, { ok: true })
+assert.deepEqual(ok, { ok: true, messageId: 77 })
 assert.equal(sent.url, 'https://api.telegram.org/botSECRET/sendMessage')
 assert.equal(sent.body.chat_id, '-100500')
 assert.equal(sent.body.parse_mode, 'HTML')
@@ -65,14 +68,14 @@ console.error = errLog
 process.env.SUPPORT_CHAT_ID = '42'
 let chat
 await forwardSupport(
-  { id: 1, name: 'a', email: 'b', body: 'c' },
+  { uid: 1, name: 'a', email: 'b', body: 'c' },
   {
     token: 't',
     fetchImpl: async (u, o) => {
       chat = JSON.parse(o.body).chat_id
-      return { ok: true, json: async () => ({ ok: true }) }
+      return { ok: true, json: async () => ({ ok: true, result: { message_id: 1 } }) }
     },
   },
 )
 assert.equal(chat, '42')
-console.log('PASS: telegram support message, escaping, Almaty time, send, failures do not throw')
+console.log('PASS: telegram support message with #u tag, escaping, Almaty time, send, failures do not throw')

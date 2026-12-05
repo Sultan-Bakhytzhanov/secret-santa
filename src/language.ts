@@ -208,6 +208,21 @@ const dictionary: Record<string, [string, string]> = {
     'Describe the issue. Do not send passwords or secret codes.',
   ],
   'Что произошло?': ['Не болды?', 'What happened?'],
+  'Команда Gifto': ['Gifto командасы', 'Gifto team'],
+  'Здравствуйте! Напишите, что случилось, и мы ответим здесь. Не отправляйте пароли или секретные коды.': [
+    'Сәлеметсіз бе! Не болғанын жазыңыз, біз осында жауап береміз. Құпиясөздер мен құпия кодтарды жібермеңіз.',
+    'Hi! Tell us what happened and we will reply here. Do not send passwords or secret codes.',
+  ],
+  'Открыть чат': ['Чатты ашу', 'Open chat'],
+  'Введите сообщение до 5000 символов': [
+    '5000 таңбаға дейін хабарлама жазыңыз',
+    'Enter a message up to 5000 characters',
+  ],
+  'Слишком много сообщений подряд. Подождите минуту.': [
+    'Хабарламалар тым көп. Бір минут күтіңіз.',
+    'Too many messages in a row. Please wait a minute.',
+  ],
+  Отправлено: ['Жіберілді', 'Sent'],
   'Отправить обращение': ['Өтініш жіберу', 'Submit request'],
   'Мои обращения': ['Менің өтініштерім', 'My requests'],
   '· принято': ['· қабылданды', '· received'],
@@ -442,6 +457,8 @@ export function translate(text: string): string {
   const k = text.trim(),
     pair = dictionary[k]
   if (pair) return text.replace(k, pair[l === 'kk' ? 0 : 1])
+  const support = text.match(/^Поддержка ответила: ([\s\S]*)$/)
+  if (support) return tr(text, `Қолдау жауап берді: ${support[1]}`, `Support replied: ${support[1]}`)
   const removed = text.match(/^Вы исключены из группы «(.*)»\.$/)
   if (removed) return tr(text, `Сіз «${removed[1]}» тобынан шығарылдыңыз.`, `You were removed from “${removed[1]}”.`)
   const apiError = text.match(
