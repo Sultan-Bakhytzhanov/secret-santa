@@ -13,14 +13,15 @@ export const esc = (s) =>
 // Вызов метода Bot API. Никогда не бросает исключение: ошибка Telegram не должна ломать запрос пользователя.
 // Возвращает { ok, result } или { ok: false, status, description }
 export async function callTelegram(method, params = {}, opts = {}) {
-  const { token = process.env.TELEGRAM_BOT_TOKEN, fetchImpl = fetch, timeoutMs = 8000, quiet = false } = opts
+  const { token = process.env.TELEGRAM_BOT_TOKEN, fetchImpl = fetch, timeoutMs = 8000, quiet = false, signal } = opts
   if (!token) return { ok: false, skipped: true }
   try {
     const r = await fetchImpl(`${API}/bot${token}/${method}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(params),
-      signal: AbortSignal.timeout(timeoutMs),
+      // signal: остановка бота при завершении процесса обрывает долгий getUpdates
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
     })
     const data = await r.json().catch(() => ({}))
     if (!r.ok || !data.ok) {

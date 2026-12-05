@@ -131,10 +131,12 @@ const kvSet = (k, v) =>
 const wait = (ms) => new Promise((r) => setTimeout(r, ms).unref?.())
 
 let running = false
+let stopper = null // AbortController текущего getUpdates
 export function startSupportBot() {
   // Бот слушает и группу поддержки, и личку (подтверждение номера), поэтому нужен только токен
   if (running || !process.env.TELEGRAM_BOT_TOKEN || process.env.TELEGRAM_POLLING === '0') return false
   running = true
+  stopper = new AbortController()
   void (async () => {
     // getUpdates не работает, пока у бота стоит webhook
     await callTelegram('deleteWebhook', {}, { quiet: true })
@@ -149,8 +151,9 @@ export function startSupportBot() {
       const r = await callTelegram(
         'getUpdates',
         { offset, timeout: 25, allowed_updates: ['message'] },
-        { timeoutMs: 35000, quiet: true },
+        { timeoutMs: 35000, quiet: true, signal: stopper.signal },
       )
+      if (!running) break
       if (!r.ok) {
         // 409: ещё жив старый экземпляр при передеплое или бот запущен где-то ещё с тем же токеном
         if (r.status === 409) console.error('[support] getUpdates 409: этот бот уже опрашивается в другом месте')
@@ -177,4 +180,5 @@ export function startSupportBot() {
 }
 export const stopSupportBot = () => {
   running = false
+  stopper?.abort()
 }

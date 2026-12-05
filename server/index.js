@@ -58,8 +58,8 @@ import {
   userFromTelegram,
 } from './identity.js'
 import { codeMail, mailProvider, sendMail } from './mail.js'
-import { userWrites, supportHistory, markSupportSeen, startSupportBot } from './support.js'
-import { subscribe, chatChanged, groupChanged, notificationsChanged, issueTicket, redeemTicket } from './events.js'
+import { userWrites, supportHistory, markSupportSeen, startSupportBot, stopSupportBot } from './support.js'
+import { subscribe, chatChanged, groupChanged, notificationsChanged, issueTicket, redeemTicket, closeAllStreams } from './events.js'
 
 const app = express()
 app.use((req, res, next) =>
@@ -1028,9 +1028,33 @@ const HOST = process.env.HOST || (process.env.PORT ? '0.0.0.0' : '127.0.0.1')
 // SEED_DEMO=1: добавить демо-аккаунты и группу DEMO26, если их ещё нет. Остальные данные не трогаем
 if (process.env.SEED_DEMO === '1') insertDemo()
 
-app.listen(PORT, HOST, () => {
+const server = app.listen(PORT, HOST, () => {
   console.log(`API работает: http://${HOST}:${PORT}/api/health`)
   startScheduler()
   startSupportBot()
   void loadBotInfo()
 })
+
+// Корректная остановка. При каждом деплое Railway шлёт старому контейнеру SIGTERM.
+// Без обработчика Node умирает по сигналу (код 143), и Railway пишет «Deploy Crashed».
+// Останавливаем бота, закрываем SSE и HTTP, закрываем базу и выходим с кодом 0
+let stopping = false
+function shutdown(signal) {
+  if (stopping) return
+  stopping = true
+  console.log(`[server] ${signal}: останавливаюсь`)
+  stopSupportBot()
+  closeAllStreams()
+  const finish = () => {
+    try {
+      db.close()
+    } catch {}
+    process.exit(0)
+  }
+  // Запросы в работе получают до 5 секунд, потом выходим всё равно
+  setTimeout(finish, 5000).unref()
+  server.close(finish)
+  server.closeIdleConnections?.()
+}
+process.on('SIGTERM', () => shutdown('SIGTERM'))
+process.on('SIGINT', () => shutdown('SIGINT'))

@@ -34,6 +34,13 @@ export function subscribe(uid, req, res) {
   })
 }
 
+// Завершение процесса: закрыть все потоки, иначе server.close() ждёт их вечно.
+// Браузер сам переподключится к новому деплою (retry: 3000)
+export function closeAllStreams() {
+  for (const set of clients.values()) for (const res of set) res.end()
+  clients.clear()
+}
+
 export function publish(uids, event) {
   const line = `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`
   for (const uid of new Set([].concat(uids))) for (const res of clients.get(uid) || []) res.write(line)
