@@ -6,8 +6,8 @@ import path from 'node:path'
 import fs from 'node:fs'
 
 const dir = path.dirname(fileURLToPath(import.meta.url))
-// На Railway база лежит на томе: DATA_DIR=/data. Локально, как раньше, в корне проекта
-const dataDir = process.env.DATA_DIR || path.join(dir, '..')
+// На Railway база лежит на томе: DATA_DIR, иначе путь тома, который Railway задаёт сам. Локально — корень проекта
+const dataDir = process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || path.join(dir, '..')
 fs.mkdirSync(dataDir, { recursive: true })
 export const db = new DatabaseSync(path.join(dataDir, 'santa.db'))
 db.exec('pragma journal_mode = WAL; pragma foreign_keys = ON;')

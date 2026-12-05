@@ -1,4 +1,7 @@
 import express from 'express'
+import path from 'node:path'
+import fs from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import bcrypt from 'bcryptjs'
 import { db } from './db.js'
 import {
@@ -511,7 +514,7 @@ app.delete('/api/notifications/:nid', auth, (req, res) => {
 
 // ---------- эльф: без доступа к базе и группам, 6 вопросов в минуту ----------
 const elfLimits = new Map()
-app.get('/api/elf', auth, (req, res) => res.json({ mode: process.env.OPENAI_API_KEY ? 'ai' : 'local' }))
+app.get('/api/elf', auth, (req, res) => res.json({ mode: process.env.ANTHROPIC_API_KEY ? 'ai' : 'local' }))
 app.post('/api/elf', auth, async (req, res) => {
   const history = req.body?.history
   if (!validHistory(history)) return bad(res, 'Некорректная история диалога')
@@ -523,7 +526,7 @@ app.post('/api/elf', auth, async (req, res) => {
   entry.busy = true
   elfLimits.set(req.user.id, entry)
   try {
-    res.json(await askElf(history, process.env, fetch, req.body?.language))
+    res.json(await askElf(history, process.env, undefined, req.body?.language))
   } catch {
     bad(res, 'Эльф временно недоступен. Попробуйте ещё раз.', 502)
   } finally {
@@ -550,6 +553,14 @@ app.get('/api/support', auth, (req, res) =>
 registerSpecRoutes(app, { removeMember })
 
 app.use('/api', (req, res) => bad(res, 'Такого адреса в API нет', 404))
+
+// Продакшен: тот же сервер отдаёт собранный фронт из dist (npm run build). В разработке фронт отдаёт Vite
+const dist = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist')
+if (fs.existsSync(path.join(dist, 'index.html'))) {
+  app.use(express.static(dist, { index: false, maxAge: '1h' }))
+  // Любой другой адрес (/g/1, /profile…) открывает приложение, маршрут разбирает React Router
+  app.get('*', (req, res) => res.set('Cache-Control', 'no-cache').sendFile(path.join(dist, 'index.html')))
+}
 app.use((err, req, res, next) => {
   if (err.type === 'entity.parse.failed') return bad(res, 'Тело запроса не JSON', 400)
   if (err.type === 'entity.too.large') return bad(res, 'Слишком большой запрос', 400)
@@ -559,7 +570,14 @@ app.use((err, req, res, next) => {
 })
 
 const PORT = process.env.PORT || 3001
-const HOST = process.env.HOST || '127.0.0.1'
+// Railway (и любой хостинг) задаёт PORT и ждёт сервер на всех интерфейсах. Локально без PORT — только 127.0.0.1
+const HOST = process.env.HOST || (process.env.PORT ? '0.0.0.0' : '127.0.0.1')
+
+// Демо-аккаунты на пустой базе (SEED_DEMO=1). Заполненную базу не трогаем
+if (process.env.SEED_DEMO === '1' && db.prepare('select count(*) as n from users').get().n === 0) {
+  await import('./seed.js')
+}
+
 app.listen(PORT, HOST, () => {
   console.log(`API работает: http://${HOST}:${PORT}/api/health`)
   startScheduler()
