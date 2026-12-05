@@ -1,9 +1,10 @@
 import { useLanguage } from '../language'
 import { translate, locale } from '../language'
-import { useEffect, useState, useRef } from 'react'
+import { useEffect, useState, useRef, type KeyboardEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api, type Group } from '../api'
 import { TabBar, Icon, ICONS } from '../components/ui'
+import { autoGrow, sendsOnEnter } from '../components/composer'
 type Message = { id: number; body: string; createdAt: string; mine: boolean; name: string }
 // SQLite datetime('now') is UTC; display dates and times in the viewer's local zone.
 const stamp = (s: string) => new Date(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(s) ? s.replace(' ', 'T') + 'Z' : s)
@@ -29,6 +30,7 @@ export default function Chats() {
   const [previews, P] = useState<Record<string, Message>>({})
   const [menu, Q] = useState<number | null>(null)
   const scroll = useRef<HTMLElement>(null)
+  const input = useRef<HTMLTextAreaElement>(null)
   const nearBottom = useRef(true)
   const currentPath = useRef('')
   const request = useRef(0)
@@ -72,8 +74,11 @@ export default function Chats() {
   useEffect(() => {
     if (kind && nearBottom.current && scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight
   }, [messages, kind])
+  useEffect(() => autoGrow(input.current), [text, kind])
   async function send() {
     if (!text.trim() || busy) return
+    // Фокус остаётся в поле: можно сразу писать следующее сообщение
+    input.current?.focus()
     B(true)
     E('')
     try {
@@ -87,8 +92,10 @@ export default function Chats() {
       if (currentPath.current === path) E((e as Error).message)
     } finally {
       B(false)
+      input.current?.focus()
     }
   }
+  const canAct = (m: Message) => m.mine || (kind === 'general' && !!g?.isOrganizer)
   const rows = [
     { key: 'general', name: translate('Общий чат'), sub: translate('Все участники группы') },
     ...(g?.status === 'drawn'
@@ -249,8 +256,26 @@ export default function Chats() {
                     className={
                       'message chat-bubble ' +
                       (m.mine ? 'mine' : '') +
-                      (!newDay && prev.mine === m.mine && prev.name === m.name ? ' consecutive' : '')
+                      (!newDay && prev.mine === m.mine && prev.name === m.name ? ' consecutive' : '') +
+                      (canAct(m) ? ' actionable' : '') +
+                      (menu === m.id ? ' selected' : '')
                     }
+                    // Действия открываются нажатием на само сообщение, без отдельной строки с ···
+                    {...(canAct(m)
+                      ? {
+                          role: 'button',
+                          tabIndex: 0,
+                          'aria-label': translate('Действия с сообщением'),
+                          'aria-expanded': menu === m.id,
+                          onClick: () => Q(menu === m.id ? null : m.id),
+                          onKeyDown: (e: KeyboardEvent) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault()
+                              Q(menu === m.id ? null : m.id)
+                            }
+                          },
+                        }
+                      : {})}
                   >
                     {kind === 'general' && !m.mine && (newDay || prev.mine || prev.name !== m.name) && (
                       <strong className="chat-sender">{m.name}</strong>
@@ -265,25 +290,15 @@ export default function Chats() {
                         </span>
                       )}
                     </span>
-                    {(m.mine || (kind === 'general' && g?.isOrganizer)) && (
-                      <div className="message-actions">
-                        <button
-                          className="message-menu"
-                          aria-label={translate('Действия с сообщением')}
-                          aria-expanded={menu === m.id}
-                          onClick={() => Q(menu === m.id ? null : m.id)}
-                        >
-                          ···
-                        </button>
-                        {menu === m.id && (
-                          <button className="message-remove" onClick={() => remove(m)}>
-                            <Icon d={ICONS.trash} size={15} />
-                            {translate('Удалить')}
-                          </button>
-                        )}
-                      </div>
-                    )}
                   </div>
+                  {menu === m.id && (
+                    <div className={'message-actions' + (m.mine ? ' mine' : '')}>
+                      <button className="message-remove" onClick={() => remove(m)}>
+                        <Icon d={ICONS.trash} size={15} />
+                        {translate('Удалить')}
+                      </button>
+                    </div>
+                  )}
                 </div>
               )
             })}
@@ -306,8 +321,15 @@ export default function Chats() {
             aria-label={translate('Сообщение')}
             maxLength={4000}
             placeholder={translate('Сообщение')}
+            ref={input}
             value={text}
             onChange={(e) => T(e.target.value)}
+            onKeyDown={(e) => {
+              if (sendsOnEnter(e)) {
+                e.preventDefault()
+                send()
+              }
+            }}
           />
           <button className="btn red" aria-label={translate('Отправить')} disabled={busy || !text.trim()}>
             <Icon d={ICONS.send} />

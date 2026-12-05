@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { api } from '../api'
 import { Header, Icon, ICONS } from '../components/ui'
 import Markdown from '../components/Markdown'
+import { autoGrow, sendsOnEnter } from '../components/composer'
 
 type Message = { role: 'user' | 'assistant'; content: string }
 type Mode = 'ai' | 'local'
@@ -23,7 +24,8 @@ export default function Elf() {
     [mode, setMode] = useState<Mode | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('')
-  const scroll = useRef<HTMLElement>(null),
+  const input = useRef<HTMLTextAreaElement>(null),
+    scroll = useRef<HTMLElement>(null),
     pending = useRef(false),
     active = useRef(true)
   useEffect(() => {
@@ -42,6 +44,7 @@ export default function Elf() {
   useEffect(() => {
     if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight
   }, [messages, busy, error])
+  useEffect(() => autoGrow(input.current), [draft])
   async function send(text: string) {
     const content = text.trim()
     if (!content || content.length > 2000 || pending.current) return
@@ -68,7 +71,11 @@ export default function Elf() {
       }
     } finally {
       pending.current = false
-      if (active.current) setBusy(false)
+      if (active.current) {
+        setBusy(false)
+        // Фокус обратно в поле, чтобы сразу задать следующий вопрос
+        requestAnimationFrame(() => input.current?.focus())
+      }
     }
   }
   function submit(e: FormEvent) {
@@ -152,15 +159,16 @@ export default function Elf() {
       </main>
       <form className="chat-composer elf-composer" onSubmit={submit}>
         <textarea
+          ref={input}
+          rows={1}
           className="box-input"
           aria-label={translate('Вопрос эльфу')}
           placeholder={translate('Спросить эльфа…')}
-          disabled={busy}
           value={draft}
           maxLength={2000}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+            if (sendsOnEnter(e)) {
               e.preventDefault()
               void send(draft)
             }

@@ -3753,3 +3753,94 @@ html {
   color: inherit;
   text-decoration: underline;
 }
+
+/* Чаты v2: время внутри пузыря справа от текста, действия по нажатию на сообщение,
+   свои сообщения хвойного цвета, чужие кремовые. Поле ввода растёт до 5 строк */
+.gifto-shell .chat-messages .message.chat-bubble {
+  display: flow-root;
+  min-width: 0;
+  max-width: 80%;
+  padding: 7px 11px 6px 12px;
+  border-radius: 18px 18px 18px 6px;
+  background: #f6efe2;
+  color: #26352b;
+  font-size: 15px;
+  line-height: 1.38;
+}
+.gifto-shell .chat-messages .message.chat-bubble.mine {
+  background: #2f5a40;
+  color: #fbf5e9;
+  border-radius: 18px 18px 6px 18px;
+}
+.gifto-shell .chat-messages .message.chat-bubble.consecutive {
+  margin-top: -2px;
+  border-top-left-radius: 6px;
+  border-bottom-left-radius: 18px;
+}
+.gifto-shell .chat-messages .message.chat-bubble.mine.consecutive {
+  border-top-left-radius: 18px;
+  border-top-right-radius: 6px;
+  border-bottom-right-radius: 18px;
+}
+.gifto-shell .chat-messages .chat-bubble .chat-sender {
+  display: block;
+  margin-bottom: 1px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #a5252b;
+}
+.gifto-shell .chat-messages .chat-bubble .chat-time {
+  float: right;
+  position: relative;
+  top: 5px;
+  margin-left: 10px;
+  font-size: 11px;
+  line-height: 1.6;
+  color: #6b7a68;
+  white-space: nowrap;
+}
+.gifto-shell .chat-messages .chat-bubble.mine .chat-time {
+  color: #bcd0bf;
+}
+.gifto-shell .chat-messages .chat-bubble.actionable {
+  cursor: pointer;
+}
+.gifto-shell .chat-messages .chat-bubble.actionable:focus-visible {
+  outline: 2px solid #e3b23c;
+  outline-offset: 2px;
+}
+.gifto-shell .chat-messages .chat-bubble.selected {
+  box-shadow: 0 0 0 2px #e3b23c;
+}
+.gifto-shell .chat-messages .message-actions {
+  align-self: flex-start;
+  margin: 3px 0 4px 4px;
+}
+.gifto-shell .chat-messages .message-actions.mine {
+  align-self: flex-end;
+  margin: 3px 4px 4px 0;
+}
+.gifto-shell .chat-messages .message-remove {
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: 15px;
+  background: #f6efe2;
+  color: #8f1d22;
+  font-size: 13px;
+  font-weight: 600;
+}
+.gifto-shell .chat-composer {
+  align-items: flex-end;
+}
+.gifto-shell .chat-composer textarea {
+  height: var(--composer-h, 46px) !important;
+  min-height: 46px !important;
+  max-height: 132px !important;
+  line-height: 1.4;
+}
+.gifto-shell .chat-composer textarea:disabled {
+  opacity: 1;
+}
+.gifto-shell[data-theme='light'] .chat-messages .message.chat-bubble:not(.mine) {
+  border: 1px solid #d8ccb6;
+}
