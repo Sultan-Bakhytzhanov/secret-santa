@@ -33,6 +33,7 @@ import {
 import { registerSpecRoutes } from './spec.js'
 import { startScheduler } from './scheduler.js'
 import { askElf, validHistory } from './elf.js'
+import { insertDemo } from './demo.js'
 
 const app = express()
 app.use(express.json({ limit: '256kb' }))
@@ -44,7 +45,12 @@ const legacyOnly = (req, res, next) => (isV4(req) ? next('route') : next())
 const legacyChatOnly = (req, res, next) => (isV4(req) || req.params.kind === 'group' ? next('route') : next())
 
 app.get('/api/health', (req, res) =>
-  res.json({ ok: true, users: db.prepare('select count(*) as n from users').get().n }),
+  res.json({
+    ok: true,
+    users: db.prepare('select count(*) as n from users').get().n,
+    // Фронт показывает кнопки демо-входа, пока на сервере включён SEED_DEMO=1
+    demo: process.env.SEED_DEMO === '1',
+  }),
 )
 
 // ---------- вход ----------
@@ -573,10 +579,8 @@ const PORT = process.env.PORT || 3001
 // Railway (и любой хостинг) задаёт PORT и ждёт сервер на всех интерфейсах. Локально без PORT — только 127.0.0.1
 const HOST = process.env.HOST || (process.env.PORT ? '0.0.0.0' : '127.0.0.1')
 
-// Демо-аккаунты на пустой базе (SEED_DEMO=1). Заполненную базу не трогаем
-if (process.env.SEED_DEMO === '1' && db.prepare('select count(*) as n from users').get().n === 0) {
-  await import('./seed.js')
-}
+// SEED_DEMO=1: добавить демо-аккаунты и группу DEMO26, если их ещё нет. Остальные данные не трогаем
+if (process.env.SEED_DEMO === '1') insertDemo()
 
 app.listen(PORT, HOST, () => {
   console.log(`API работает: http://${HOST}:${PORT}/api/health`)

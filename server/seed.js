@@ -1,67 +1,8 @@
-// Демо-данные: 4 человека и группа «Офис 2026» с кодом DEMO26. Пароль у всех 123456.
-import bcrypt from 'bcryptjs'
+// npm run seed: СТИРАЕТ все данные и создаёт демо заново. На рабочей базе не запускать
 import { db } from './db.js'
+import { insertDemo } from './demo.js'
 
 db.exec(
   'delete from assignments; delete from memberships; delete from groups; delete from sessions; delete from users;',
 )
-const hash = bcrypt.hashSync('123456', 10)
-const people = [
-  [
-    'Тимур',
-    '+7 701 000 00 01',
-    'timur@demo.kz',
-    'Алматы, Сатпаева 22, кв. 8',
-    'bell',
-    ['books', 'coffee', 'sport'],
-    ['sweets'],
-    'Хочу хорошую книгу про историю',
-  ],
-  [
-    'Айгерим',
-    '+7 701 000 00 02',
-    'aigerim@demo.kz',
-    'Алматы, Абая 10, кв. 5',
-    'snow',
-    ['books', 'boardgames', 'clothes', 'coffee', 'events'],
-    ['candles', 'mugs'],
-    'Шарф, зелёный или серый. Размер одежды S',
-  ],
-  [
-    'Марат',
-    '+7 701 000 00 03',
-    'marat@demo.kz',
-    'Алматы, Розыбакиева 5',
-    'star',
-    ['boardgames', 'coffee', 'tech'],
-    ['sweets', 'toys'],
-    '',
-  ],
-  [
-    'Дана',
-    '+7 701 000 00 04',
-    'dana@demo.kz',
-    'Алматы, Достык 40',
-    'mitten',
-    ['art', 'plants', 'care'],
-    ['alcohol'],
-    'Набор акварели',
-  ],
-]
-const ids = people.map(
-  ([name, phone, email, address, avatar, likes, dislikes, note]) =>
-    db
-      .prepare(
-        `insert into users (name, phone, email, address, avatar, pass_hash, likes, dislikes, wish_note, quiz_done)
-    values (?,?,?,?,?,?,?,?,?,1)`,
-      )
-      .run(name, phone, email, address, avatar, hash, JSON.stringify(likes), JSON.stringify(dislikes), note)
-      .lastInsertRowid,
-)
-const gid = db
-  .prepare(
-    `insert into groups (name, budget, exchange_date, code, organizer_id) values ('Офис 2026', 10000, '2026-12-27', 'DEMO26', ?)`,
-  )
-  .run(ids[0]).lastInsertRowid
-ids.forEach((id) => db.prepare('insert into memberships (group_id, user_id) values (?,?)').run(gid, id))
-console.log('Готово: timur@demo.kz, aigerim@demo.kz, marat@demo.kz, dana@demo.kz, пароль 123456. Код группы DEMO26')
+insertDemo()

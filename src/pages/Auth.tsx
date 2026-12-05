@@ -1,6 +1,6 @@
 import { useLanguage } from '../language'
 import { translate, locale } from '../language'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, token, type User } from '../api'
 import { useUser } from '../App'
@@ -22,6 +22,15 @@ export default function Auth() {
   const [showPassword, setShowPassword] = useState(false)
   const [f, setF] = useState({ name: '', phone: '', email: '', address: '', password: '' })
   const [confirmPassword, setConfirmPassword] = useState('')
+  // Демо-вход: в разработке всегда, на сервере — пока там включён SEED_DEMO=1 (до защиты)
+  const [demoOn, setDemoOn] = useState(import.meta.env.DEV)
+  useEffect(() => {
+    if (import.meta.env.DEV) return
+    fetch('/api/health')
+      .then((r) => r.json())
+      .then((h) => setDemoOn(h.demo === true))
+      .catch(() => {})
+  }, [])
   const mismatch = mode === 'register' && confirmPassword !== f.password
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
@@ -185,7 +194,7 @@ export default function Auth() {
             >
               {mode === 'login' ? translate('Нет аккаунта? Зарегистрироваться') : translate('Уже есть аккаунт? Войти')}
             </button>
-            {import.meta.env.DEV && mode === 'login' && (
+            {demoOn && mode === 'login' && (
               <details className="gifto-demo">
                 <summary>{translate('Демо-аккаунты')}</summary>
                 {demo().map((d) => (
