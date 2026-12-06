@@ -189,6 +189,10 @@ export function Support() {
     count.current = list.length
   }, [list])
   useEffect(() => autoGrow(input.current), [text])
+  // Открыли чат поддержки: поле ввода сразу активно
+  useEffect(() => {
+    requestAnimationFrame(() => input.current?.focus({ preventScroll: true }))
+  }, [])
   async function send() {
     const body = text.trim()
     if (!body || busy) return

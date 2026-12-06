@@ -72,3 +72,18 @@ assert.deepEqual(at('2027-03-09T10:00:00+05:00'), { name: 'Наурыз', inDays
 assert.deepEqual(at('2027-03-23T10:00:00+05:00'), { name: 'Наурыз', inDays: 0 })
 assert.deepEqual(at('2027-09-02T10:00:00+05:00'), { name: 'Новый год', inDays: 121 })
 console.log('PASS: elf default occasion is the nearest gift holiday')
+
+// Идеи для получателя: контекст вишлиста уходит в system, без ключа — готовые идеи из вишлиста
+const recipient = { context: ' <wishlist>Любит: книги.</wishlist>', local: 'Идеи из вишлиста' }
+await askElf(
+  h,
+  { ANTHROPIC_API_KEY: 'test-only' },
+  fake((key, body) => {
+    assert.match(body.system, /<wishlist>Любит: книги\.<\/wishlist> Respond in Russian/)
+    return { stop_reason: 'end_turn', content: [{ type: 'text', text: 'ok' }] }
+  }),
+  'ru',
+  recipient,
+)
+assert.equal((await askElf(h, {}, undefined, 'ru', recipient)).reply, 'Идеи из вишлиста')
+console.log('PASS: elf recipient context goes to the system prompt')

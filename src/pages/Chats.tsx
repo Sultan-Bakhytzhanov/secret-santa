@@ -95,6 +95,10 @@ export default function Chats() {
     if (kind && nearBottom.current && scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight
   }, [messages, kind])
   useEffect(() => autoGrow(input.current), [text, kind])
+  // Открыли чат: поле ввода сразу активно (на iPhone клавиатура появится после касания, так устроен Safari)
+  useEffect(() => {
+    if (kind) requestAnimationFrame(() => input.current?.focus({ preventScroll: true }))
+  }, [kind, active])
   async function send() {
     if (!text.trim() || busy) return
     // Фокус остаётся в поле: можно сразу писать следующее сообщение

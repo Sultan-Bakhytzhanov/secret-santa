@@ -35,6 +35,7 @@ import {
 import { registerSpecRoutes } from './spec.js'
 import { startScheduler } from './scheduler.js'
 import { askElf, validHistory } from './elf.js'
+import { recipientWishlist, recipientContext, localRecipientIdeas } from './elf-recipient.js'
 import { insertDemo } from './demo.js'
 import {
   PROVIDERS,
@@ -868,12 +869,19 @@ app.delete('/api/notifications/:nid', auth, (req, res) => {
   res.json({ ok: true })
 })
 
-// ---------- эльф: без доступа к базе и группам, 6 вопросов в минуту ----------
+// ---------- эльф: 6 вопросов в минуту; с groupId видит только вишлист своего получателя ----------
 const elfLimits = new Map()
 app.get('/api/elf', auth, (req, res) => res.json({ mode: process.env.ANTHROPIC_API_KEY ? 'ai' : 'local' }))
 app.post('/api/elf', auth, async (req, res) => {
   const history = req.body?.history
   if (!validHistory(history)) return bad(res, 'Некорректная история диалога')
+  // groupId: «Идеи для моего получателя» — эльф видит вишлист того, кому я дарю в этой группе
+  let recipient = null
+  if (req.body?.groupId !== undefined) {
+    const w = recipientWishlist(Number(req.body.groupId), req.user.id)
+    if (w.error) return bad(res, w.error, w.status)
+    recipient = { context: recipientContext(w), local: localRecipientIdeas(w) }
+  }
   const now = Date.now()
   for (const [id, e] of elfLimits) if (now - e.start >= 60000 && !e.busy) elfLimits.delete(id)
   const entry = elfLimits.get(req.user.id) || { start: now, count: 0, busy: false }
@@ -882,7 +890,7 @@ app.post('/api/elf', auth, async (req, res) => {
   entry.busy = true
   elfLimits.set(req.user.id, entry)
   try {
-    res.json(await askElf(history, process.env, undefined, req.body?.language))
+    res.json(await askElf(history, process.env, undefined, req.body?.language, recipient))
   } catch {
     bad(res, 'Эльф временно недоступен. Попробуйте ещё раз.', 502)
   } finally {

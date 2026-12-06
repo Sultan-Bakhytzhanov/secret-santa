@@ -5404,3 +5404,37 @@ html {
 .gifto-shell .tg-link-panel a.btn.pine {
   color: #fff8ea !important;
 }
+
+/* Эльф: идеи для моего получателя */
+.elf-suggestions button.elf-recipient-chip {
+  background: #31543d;
+  border-color: #31543d;
+  color: #fff8ea;
+  font-weight: 650;
+}
+.elf-recipient-mode {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: #31543d;
+  color: #fff8ea;
+  font-size: 13px;
+  font-weight: 600;
+}
+.elf-recipient-mode .link {
+  color: #fff8ea !important;
+  font-size: 20px;
+  line-height: 1;
+  text-decoration: none;
+}
+.gifto-shell .elf-ideas-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-decoration: none;
+}

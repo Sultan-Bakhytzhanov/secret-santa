@@ -300,6 +300,11 @@ export default function Group() {
                 )}
               </div>
             ))}
+            {/* Эльф подбирает идеи по вишлисту и бюджету; получатель об этом не узнаёт */}
+            <Link className="btn pine block elf-ideas-btn" to={'/elf?group=' + g.id}>
+              <Icon d={ICONS.sparkle} size={18} w={1.7} />{' '}
+              {tr('Идеи для моего получателя', 'Алушыма идеялар', 'Ideas for my recipient')}
+            </Link>
             <label className="card">
               <input
                 type="checkbox"

@@ -24,6 +24,7 @@ try {
     'identity.js',
     'mail.js',
     'tg-notify.js',
+    'elf-recipient.js',
   ])
     copyFileSync(join(root, 'server', f), join(tmp, 'server', f))
   copyFileSync(join(root, 'tests/fake-express.mjs'), join(tmp, 'server/fake-express.js'))

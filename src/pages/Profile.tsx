@@ -152,6 +152,8 @@ export default function Profile() {
   }
   async function logout() {
     await api('/logout', 'POST').catch(() => {})
+    // Диалоги с эльфом хранятся на устройстве: при выходе их не оставляем
+    for (const k of Object.keys(localStorage)) if (k.startsWith('gifto-elf:')) localStorage.removeItem(k)
     token.set(null)
     setUser(null)
     nav('/auth')

@@ -733,6 +733,50 @@ console.log(
     'PASS: email code registration, phone uniqueness, Google sign-in with JWKS, Telegram widget, phone via bot, Telegram notifications',
   )
 }
+
+// «Идеи для моего получателя»: эльф видит вишлист и бюджет, но не имя и контакты
+{
+  const tick = () => new Promise((r) => setTimeout(r, 20))
+  const giver = users[2].user.id
+  const rid = db
+    .prepare('select receiver_id from assignments where group_id = ? and giver_id = ?')
+    .get(g.id, giver).receiver_id
+  db.prepare(
+    `update users set likes = '["books","coffee"]', dislikes = '["candles"]', wish_note = 'Люблю детективы',
+     dont_gift = 'Ничего с запахом', phone = '+77015550000', address = 'Секретная улица 1', sizes = '{"clothes":"M"}' where id = ?`,
+  ).run(rid)
+  db.prepare('insert into wish_items (user_id, title, comment, url) values (?,?,?,?)').run(
+    rid,
+    'Шерлок Холмс, подарочное издание',
+    'в твёрдой обложке',
+    'https://example.com/book',
+  )
+  const ask = (t, groupId) =>
+    call('post', '/api/elf', t, { history: [{ role: 'user', content: 'Идеи для моего получателя' }], groupId })
+  const own = ask(T[2], g.id)
+  await tick()
+  assert.equal(own.status, 200)
+  assert.equal(own.data.mode, 'local')
+  assert.match(own.data.reply, /Шерлок Холмс/)
+  assert.match(own.data.reply, /кофе и чай/)
+  assert.match(own.data.reply, /свечи, Ничего с запахом/)
+  assert.match(own.data.reply, /одежда M/)
+  const rname = db.prepare('select name, email from users where id = ?').get(rid)
+  assert(
+    !own.data.reply.includes(rname.name) && !own.data.reply.includes('Секретная') && !own.data.reply.includes('555'),
+  )
+  const outsider = ask(T[15], g.id)
+  await tick()
+  assert.equal(outsider.status, 404)
+  // Контекст для Claude: вишлист и бюджет, без имени, почты, телефона и адреса
+  const { recipientWishlist, recipientContext } = await import('./server/elf-recipient.js')
+  const ctx = recipientContext(recipientWishlist(g.id, giver))
+  assert.match(ctx, /Шерлок Холмс/)
+  assert.match(ctx, /Бюджет группы:/)
+  for (const secret of [rname.name, rname.email, '555', 'Секретная', 'example.com'])
+    assert(!ctx.includes(secret), secret)
+  console.log('PASS: elf recipient ideas use the wishlist and budget only, outsiders denied')
+}
 db.close()
 console.log(
   'PASS: 15-person draw, outsider denial, group chat, notices, avatar validation and persistence, wishlist, SQLite integrity',
