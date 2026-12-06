@@ -8,6 +8,7 @@ import { Decor, Collections, Moments, GroupReveal } from './pages/Seasonal'
 import { CalendarContext, useCalendarClock } from './calendar-context'
 import Auth from './pages/Auth'
 import GiftoIntro from './components/GiftoIntro'
+import UpdateBanner from './components/UpdateBanner'
 import { navDirection } from './components/motion'
 import Quiz from './pages/Quiz'
 import Home from './pages/Home'
@@ -122,6 +123,7 @@ export default function App() {
             ) : (
               <Decor season={season} motion={prefs.motion} snow={prefs.snow} branches={prefs.branches} />
             ))}
+          <UpdateBanner />
           <Routes>
             <Route path="/auth" element={user ? <Navigate to="/" replace /> : <Auth />} />
             <Route path="/privacy" element={<Privacy />} />

@@ -1,3 +1,4 @@
+import { userPlace } from '../season-calendar'
 import { useLanguage } from '../language'
 import { translate, locale, tr } from '../language'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -110,6 +111,8 @@ export default function Elf() {
       const r = await api<{ reply: string; mode: Mode }>('/elf', 'POST', {
         history: next.slice(-15),
         language: document.documentElement.lang,
+        // Ближайший праздник эльф выбирает по стране: её определяем по часовому поясу браузера
+        timeZone: userPlace().timeZone,
         ...(groupId ? { groupId } : {}),
       })
       if (active.current) {

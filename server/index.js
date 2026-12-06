@@ -1,6 +1,7 @@
 import express from 'express'
 import path from 'node:path'
 import fs from 'node:fs'
+import crypto from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import bcrypt from 'bcryptjs'
 import { db } from './db.js'
@@ -31,6 +32,10 @@ import {
   almatyNow,
   REACTIONS,
   reactionsFor,
+  CARD_DESIGNS,
+  cardFromGiver,
+  cardForReceiver,
+  notifyCard,
 } from './lib.js'
 import { registerSpecRoutes } from './spec.js'
 import { startScheduler } from './scheduler.js'
@@ -108,9 +113,20 @@ app.use((req, res, next) => {
   next()
 })
 
+// Версия фронта: хеш собранного index.html (в нём имена файлов с хешами), меняется с каждым деплоем.
+// Открытая вкладка сравнивает её со своей и показывает плашку «Вышла новая версия»
+const appVersion = (() => {
+  try {
+    const html = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist', 'index.html'))
+    return crypto.createHash('sha256').update(html).digest('hex').slice(0, 12)
+  } catch {
+    return 'dev'
+  }
+})()
 app.get('/api/health', (req, res) =>
   res.json({
     ok: true,
+    version: appVersion,
     users: db.prepare('select count(*) as n from users').get().n,
     // Фронт показывает кнопки демо-входа, пока на сервере включён SEED_DEMO=1
     demo: process.env.SEED_DEMO === '1',
@@ -634,11 +650,49 @@ app.get('/api/groups/:id', auth, legacyOnly, groupAccess, (req, res) => {
     groupRevealed: !!g.revealed_at,
     exchangeOpen,
     santa: santa || null,
+    // Открытка: даритель видит свою, получатель видит открытку от Санты с дня вручения.
+    // Имя автора только там же, где раскрыт Санта (santa выше) или раскрыта вся группа
+    myCard: recipient ? cardFromGiver(g.id, req.user.id) || null : null,
+    santaCard: (() => {
+      if (!exchangeOpen) return null
+      const c = cardForReceiver(g.id, req.user.id)
+      if (!c) return null
+      const from = santa
+        ? santa.name
+        : g.revealed_at
+          ? db.prepare('select name from users where id = ?').get(c.giver_id)?.name || null
+          : null
+      return { body: c.body, design: c.design, from }
+    })(),
     exclusions:
       g.organizer_id === req.user.id
         ? db.prepare('select giver_id as giver, receiver_id as receiver from exclusions where group_id = ?').all(g.id)
         : [],
   })
+})
+
+// Открытка получателю от Тайного Санты. Пишет только даритель после жеребьёвки; до 600 символов
+app.put('/api/groups/:id/card', auth, groupAccess, (req, res) => {
+  const g = req.group
+  if (g.status !== 'drawn') return bad(res, 'Открытку можно написать после жеребьёвки', 409)
+  const a = db.prepare('select receiver_id from assignments where group_id = ? and giver_id = ?').get(g.id, req.user.id)
+  if (!a) return bad(res, 'Получатель не найден', 404)
+  const body = typeof req.body?.body === 'string' ? req.body.body.replace(/\r\n/g, '\n').trim() : ''
+  if (!body) return bad(res, 'Напишите пожелание', 400, { field: 'body' })
+  if (body.length > 600) return bad(res, 'Открытка до 600 символов', 400, { field: 'body' })
+  const design = CARD_DESIGNS.includes(req.body?.design) ? req.body.design : 'snow'
+  db.prepare(
+    `insert into santa_cards (group_id, giver_id, receiver_id, body, design) values (?,?,?,?,?)
+     on conflict(group_id, giver_id) do update set receiver_id = excluded.receiver_id, body = excluded.body,
+       design = excluded.design, updated_at = datetime('now')`,
+  ).run(g.id, req.user.id, a.receiver_id, body, design)
+  // Написана уже в день вручения: получатель узнаёт сразу
+  if (exchangeStarted(g)) notifyCard(g, a.receiver_id)
+  res.json({ body, design })
+})
+app.delete('/api/groups/:id/card', auth, groupAccess, (req, res) => {
+  db.prepare('delete from santa_cards where group_id = ? and giver_id = ?').run(req.group.id, req.user.id)
+  res.json({ ok: true })
 })
 
 // Один обработчик для старого и нового фронта: старый смотрит только на текст ошибки
@@ -901,7 +955,7 @@ app.post('/api/elf', auth, async (req, res) => {
   entry.busy = true
   elfLimits.set(req.user.id, entry)
   try {
-    res.json(await askElf(history, process.env, undefined, req.body?.language, recipient))
+    res.json(await askElf(history, process.env, undefined, req.body?.language, recipient, req.body?.timeZone))
   } catch {
     bad(res, 'Эльф временно недоступен. Попробуйте ещё раз.', 502)
   } finally {
@@ -1179,6 +1233,12 @@ app.use('/api', (req, res) => bad(res, 'Такого адреса в API нет'
 // Продакшен: тот же сервер отдаёт собранный фронт из dist (npm run build). В разработке фронт отдаёт Vite
 const dist = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist')
 if (fs.existsSync(path.join(dist, 'index.html'))) {
+  // Service worker и манифест всегда свежие: иначе телефон держал бы старую версию приложения до часа
+  app.get(['/sw.js', '/manifest.webmanifest'], (req, res, next) => {
+    res.set('Cache-Control', 'no-cache')
+    if (req.path === '/manifest.webmanifest') res.type('application/manifest+json')
+    next()
+  })
   app.use(express.static(dist, { index: false, maxAge: '1h' }))
   // Любой другой адрес (/g/1, /profile…) открывает приложение, маршрут разбирает React Router
   app.get('*', (req, res) => res.set('Cache-Control', 'no-cache').sendFile(path.join(dist, 'index.html')))

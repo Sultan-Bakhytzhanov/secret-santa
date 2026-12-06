@@ -47,6 +47,7 @@ export type Recipient = {
   wishNote: string
   wishItems: WishItem[]
 }
+export type SantaCardData = { body: string; design: 'snow' | 'gift' | 'tree' | 'heart' }
 export type GroupFull = Group & {
   membersList: Member[]
   recipient: Recipient | null
@@ -60,6 +61,8 @@ export type GroupFull = Group & {
   groupRevealed?: boolean
   exchangeOpen: boolean
   santa: { name: string; avatar: string } | null
+  myCard?: SantaCardData | null
+  santaCard?: (SantaCardData & { from: string | null }) | null
   exclusions: { giver: number; receiver: number }[]
 }
 

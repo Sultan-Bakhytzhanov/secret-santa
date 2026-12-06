@@ -372,6 +372,7 @@ const dictionary: Record<string, [string, string]> = {
   'Мой получатель:': ['Менің сыйлық алушым:', 'My recipient:'],
   Настройки: ['Баптаулар', 'Settings'],
   'Помощь и поддержка': ['Көмек және қолдау', 'Help and support'],
+  'Тех поддержка': ['Техникалық қолдау', 'Tech support'],
   Выйти: ['Шығу', 'Sign out'],
   'Нажмите ещё раз, чтобы удалить навсегда': ['Біржола жою үшін тағы басыңыз', 'Press again to delete permanently'],
   'Удалить аккаунт': ['Аккаунтты жою', 'Delete account'],

@@ -87,3 +87,15 @@ await askElf(
 )
 assert.equal((await askElf(h, {}, undefined, 'ru', recipient)).reply, 'Идеи из вишлиста')
 console.log('PASS: elf recipient context goes to the system prompt')
+
+// Календарь по стране: часовой пояс браузера определяет набор праздников
+{
+  assert.equal(nearestHoliday(new Date('2027-03-10T12:00:00Z'), 'Asia/Almaty').name, 'Наурыз')
+  assert.equal(nearestHoliday(new Date('2027-03-10T12:00:00Z'), 'Europe/Moscow').name, 'День защиты детей')
+  assert.equal(nearestHoliday(new Date('2027-03-10T12:00:00Z'), 'America/New_York').name, 'Новый год')
+  assert.equal(nearestHoliday(new Date('2027-03-10T12:00:00Z'), 'Not/AZone').name, 'Наурыз')
+  // 31 декабря 20:00 UTC: в Алматы уже 1 января, в Нью-Йорке ещё 31 декабря
+  assert.equal(nearestHoliday(new Date('2026-12-31T20:00:00Z'), 'Asia/Almaty').inDays, 0)
+  assert.equal(nearestHoliday(new Date('2026-12-31T20:00:00Z'), 'America/New_York').inDays, 1)
+  console.log('elf region calendar checks passed')
+}

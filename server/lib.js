@@ -273,6 +273,7 @@ export function clearDraw(gid) {
   db.prepare('delete from messages where group_id = ? and giver_id is not null').run(gid)
   db.prepare("delete from chat_reads where group_id = ? and thread in ('recipient','santa')").run(gid)
   db.prepare('delete from assignments where group_id = ?').run(gid)
+  db.prepare('delete from santa_cards where group_id = ?').run(gid)
   db.prepare(
     'update memberships set purchased = 0, received = 0, reveal_consent = 0, group_reveal_consent = 0 where group_id = ?',
   ).run(gid)
@@ -342,4 +343,35 @@ export function reactionsFor(ids, uid) {
   for (const r of rows) (out[r.message_id] ||= []).push({ emoji: r.emoji, count: r.n, mine: !!r.mine })
   for (const k in out) out[k].sort((a, b) => REACTIONS.indexOf(a.emoji) - REACTIONS.indexOf(b.emoji))
   return out
+}
+
+// ---------- открытка от Тайного Санты ----------
+export const CARD_DESIGNS = ['snow', 'gift', 'tree', 'heart']
+// Открытка, которую даритель написал своему текущему получателю
+export function cardFromGiver(gid, giver) {
+  const c = db
+    .prepare(
+      `select c.body, c.design from santa_cards c
+       join assignments a on a.group_id = c.group_id and a.giver_id = c.giver_id and a.receiver_id = c.receiver_id
+       where c.group_id = ? and c.giver_id = ?`,
+    )
+    .get(gid, giver)
+  return c ? { body: c.body, design: c.design } : null
+}
+// Открытка для получателя: только от его настоящего Санты и только с дня вручения
+export function cardForReceiver(gid, receiver) {
+  return db
+    .prepare(
+      `select c.body, c.design, c.giver_id from santa_cards c
+       join assignments a on a.group_id = c.group_id and a.giver_id = c.giver_id and a.receiver_id = c.receiver_id
+       where c.group_id = ? and c.receiver_id = ?`,
+    )
+    .get(gid, receiver)
+}
+// Уведомить получателя один раз; имени Санты в тексте нет
+export function notifyCard(g, receiver) {
+  const r = db
+    .prepare('update santa_cards set notified = 1 where group_id = ? and receiver_id = ? and notified = 0')
+    .run(g.id, receiver)
+  if (r.changes) notify(receiver, g.id, `Тайный Санта прислал вам открытку в «${g.name}». Откройте её!`, 'card')
 }

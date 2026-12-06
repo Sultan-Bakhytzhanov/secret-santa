@@ -5,6 +5,7 @@ import { tr } from '../language'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, token, type User } from '../api'
 import { useUser } from '../App'
+import { useInstall } from '../pwa'
 import { Avatar, AVATAR_KEYS, Icon, ICONS, TabBar } from '../components/ui'
 
 export default function Profile() {
@@ -356,8 +357,9 @@ export default function Profile() {
             <span className="profile-action-icon">
               <Icon d={ICONS.headset} />
             </span>
-            <span className="grow">{translate('Помощь и поддержка')}</span>›
+            <span className="grow">{translate('Тех поддержка')}</span>›
           </Link>
+          <InstallRow />
         </div>
 
         <div className="pad" style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '16px 20px' }}>
@@ -377,5 +379,41 @@ export default function Profile() {
       </main>
       <TabBar />
     </div>
+  )
+}
+
+// «Установить приложение»: на Android системное окно, на iPhone подсказка. В установленном приложении не видна
+function InstallRow() {
+  const { mode, install } = useInstall()
+  const [hint, setHint] = useState(false)
+  if (!mode) return null
+  return (
+    <>
+      <button
+        type="button"
+        className="row wishlist-link profile-menu-row"
+        onClick={() => (mode === 'prompt' ? void install() : setHint(!hint))}
+        aria-expanded={mode === 'ios' ? hint : undefined}
+      >
+        <span className="profile-action-icon">
+          <Icon d={ICONS.phone} />
+        </span>
+        <span className="grow">
+          <strong>{tr('Установить приложение', 'Қосымшаны орнату', 'Install the app')}</strong>
+          <span className="muted small">
+            {tr('Gifto на главном экране телефона', 'Gifto телефонның басты экранында', 'Gifto on your home screen')}
+          </span>
+        </span>
+      </button>
+      {hint && (
+        <div className="install-hint">
+          {tr(
+            'В Safari нажмите «Поделиться» (квадрат со стрелкой вверх), затем «На экран Домой» и «Добавить».',
+            'Safari-де «Бөлісу» батырмасын басыңыз (жоғары көрсеткісі бар шаршы), содан кейін «Басты экранға» және «Қосу».',
+            'In Safari tap Share (the square with an up arrow), then Add to Home Screen and Add.',
+          )}
+        </div>
+      )}
+    </>
   )
 }

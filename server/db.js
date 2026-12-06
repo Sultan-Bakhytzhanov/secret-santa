@@ -249,6 +249,19 @@ create table if not exists moments(id integer primary key,group_id integer refer
 create table if not exists moment_comments(id integer primary key,post_id integer references moments(id) on delete cascade,user_id integer references users(id) on delete cascade,body text not null);
 create table if not exists moment_reactions(post_id integer references moments(id) on delete cascade,user_id integer references users(id) on delete cascade,kind integer not null,primary key(post_id,user_id,kind));`)
 
+// Открытка от Тайного Санты: пишется после жеребьёвки, получатель видит её в день вручения.
+// receiver_id хранится, чтобы после перезапуска жеребьёвки старая открытка не ушла новому получателю
+db.exec(`create table if not exists santa_cards (
+  group_id integer not null references groups(id) on delete cascade,
+  giver_id integer not null references users(id) on delete cascade,
+  receiver_id integer not null references users(id) on delete cascade,
+  body text not null,
+  design text not null default 'snow',
+  updated_at text not null default (datetime('now')),
+  notified integer not null default 0,
+  primary key (group_id, giver_id)
+)`)
+
 // ---------- подтверждение почты и телефона, вход через Google и Telegram (server/identity.js) ----------
 for (const [column, definition] of [
   ['email_verified', 'integer not null default 0'],

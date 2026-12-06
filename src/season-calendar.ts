@@ -15,27 +15,62 @@ export type Season =
   | 'children'
   | 'knowledge'
   | 'independence'
-// Calendar dates in Kazakhstan, not browser UTC and not a user preference.
-export function seasonFor(now: Date = new Date()): Season {
+// Календарь праздников по стране пользователя. Страну определяем по часовому поясу браузера,
+// без запроса геолокации; неизвестный пояс получает международный набор, а даты считаются в его поясе.
+// Без параметров всё считается по Казахстану (Asia/Almaty), как раньше
+export type Region = 'KZ' | 'RU' | 'UZ' | 'KG' | 'INTL'
+const RU_ZONES =
+  /^(Europe\/(Moscow|Kaliningrad|Samara|Volgograd|Saratov|Ulyanovsk|Astrakhan|Kirov)|Asia\/(Yekaterinburg|Omsk|Novosibirsk|Barnaul|Tomsk|Novokuznetsk|Krasnoyarsk|Irkutsk|Chita|Yakutsk|Khandyga|Vladivostok|Ust-Nera|Magadan|Sakhalin|Srednekolymsk|Kamchatka|Anadyr))$/
+export function regionFromTimeZone(tz: string | undefined): Region {
+  if (!tz) return 'KZ'
+  if (/^Asia\/(Almaty|Qostanay|Aqtobe|Aqtau|Atyrau|Oral|Qyzylorda)$/.test(tz)) return 'KZ'
+  if (/^Asia\/(Tashkent|Samarkand)$/.test(tz)) return 'UZ'
+  if (tz === 'Asia/Bishkek') return 'KG'
+  if (RU_ZONES.test(tz)) return 'RU'
+  return 'INTL'
+}
+export type CalendarPlace = { region: Region; timeZone: string }
+export const KZ_PLACE: CalendarPlace = { region: 'KZ', timeZone: 'Asia/Almaty' }
+export function userPlace(): CalendarPlace {
+  try {
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+    if (!timeZone) return KZ_PLACE
+    return { region: regionFromTimeZone(timeZone), timeZone }
+  } catch {
+    return KZ_PLACE
+  }
+}
+
+function dateParts(now: Date, timeZone: string) {
   const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Almaty',
-    month: '2-digit',
-    day: '2-digit',
+    timeZone,
+    calendar: 'gregory',
+    numberingSystem: 'latn',
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
   }).formatToParts(now)
-  const md =
-    Number(parts.find((p) => p.type === 'month')!.value) * 100 + Number(parts.find((p) => p.type === 'day')!.value)
+  const part = (type: string) => Number(parts.find((p) => p.type === type)!.value)
+  return { year: part('year'), month: part('month'), day: part('day') }
+}
+
+export function seasonFor(now: Date = new Date(), place: CalendarPlace = KZ_PLACE): Season {
+  const { month, day } = dateParts(now, place.timeZone)
+  const md = month * 100 + day
+  const has = (id: HolidayId) => holidaysFor(place.region).some((h) => h.id === id)
+  const kz = place.region === 'KZ'
   if (md >= 1220 || md <= 110) return 'winter'
-  if (md >= 1210 && md <= 1217) return 'independence'
+  if (kz && md >= 1210 && md <= 1217) return 'independence'
   if (md >= 1201) return 'winter'
-  if (md >= 527 && md <= 602) return 'children'
-  if (md >= 826 && md <= 902) return 'knowledge'
-  if (md >= 207 && md <= 215) return 'valentine'
-  if (md >= 301 && md <= 309) return 'spring'
-  if (md >= 314 && md <= 324) return 'nauryz'
-  if (md >= 424 && md <= 502) return 'unity'
-  if (md >= 629 && md <= 707) return 'capital'
-  if (md >= 1020 && md <= 1026) return 'republic'
-  if (md >= 1027 && md <= 1101) return 'halloween'
+  if (has('children') && md >= 527 && md <= 602) return 'children'
+  if (has('knowledge') && md >= 826 && md <= 902) return 'knowledge'
+  if (has('valentine') && md >= 207 && md <= 215) return 'valentine'
+  if (has('women') && md >= 301 && md <= 309) return 'spring'
+  if (has('nauryz') && md >= 314 && md <= 324) return 'nauryz'
+  if (kz && md >= 424 && md <= 502) return 'unity'
+  if (kz && md >= 629 && md <= 707) return 'capital'
+  if (kz && md >= 1020 && md <= 1026) return 'republic'
+  if (has('halloween') && md >= 1027 && md <= 1101) return 'halloween'
   if (md < 301) return 'frost'
   if (md < 601) return 'ribbon'
   if (md < 901) return 'summer'
@@ -43,19 +78,8 @@ export function seasonFor(now: Date = new Date()): Season {
 }
 
 // Count calendar days in the same timezone as seasonal styling.
-const newYearCalendar = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Asia/Almaty',
-  calendar: 'gregory',
-  numberingSystem: 'latn',
-  year: 'numeric',
-  month: 'numeric',
-  day: 'numeric',
-})
-export function daysToNewYear(now: Date = new Date()): number {
-  const parts = newYearCalendar.formatToParts(now)
-  const year = Number(parts.find((p) => p.type === 'year')!.value)
-  const month = Number(parts.find((p) => p.type === 'month')!.value)
-  const day = Number(parts.find((p) => p.type === 'day')!.value)
+export function daysToNewYear(now: Date = new Date(), place: CalendarPlace = KZ_PLACE): number {
+  const { year, month, day } = dateParts(now, place.timeZone)
   if (month === 1 && day === 1) return 0
   return (Date.UTC(year + 1, 0, 1) - Date.UTC(year, month - 1, day)) / 86400000
 }
@@ -77,19 +101,34 @@ export const holidays = [
   { id: 'independence', season: 'independence', month: 12, day: 16, duration: 1 },
 ] as const
 export type HolidayId = (typeof holidays)[number]['id']
+type Holiday = { id: HolidayId; season: Season; month: number; day: number; duration: number; countdown?: number }
+const pick = (...ids: HolidayId[]) => holidays.filter((h) => ids.includes(h.id)) as readonly Holiday[]
+// Какие праздники есть в стране. День независимости у Узбекистана 1 сентября, у Кыргызстана 31 августа
+const REGION_HOLIDAYS: Record<Region, readonly Holiday[]> = {
+  KZ: holidays as readonly Holiday[],
+  RU: pick('newYear', 'valentine', 'women', 'children', 'knowledge', 'halloween'),
+  UZ: [
+    ...pick('newYear', 'valentine', 'women', 'nauryz', 'children', 'halloween'),
+    { id: 'independence', season: 'independence', month: 9, day: 1, duration: 1 },
+  ],
+  KG: [
+    ...pick('newYear', 'valentine', 'women', 'nauryz', 'children', 'knowledge', 'halloween'),
+    { id: 'independence', season: 'independence', month: 8, day: 31, duration: 1 },
+  ],
+  INTL: pick('newYear', 'valentine', 'women', 'halloween'),
+}
+export const holidaysFor = (region: Region) => REGION_HOLIDAYS[region]
 export type HomeOccasion =
   | { kind: 'season'; season: Season }
   | { kind: 'countdown'; holiday: HolidayId; days: number }
   | { kind: 'greeting'; holiday: HolidayId }
-export function homeOccasion(now: Date = new Date()): HomeOccasion {
-  const parts = newYearCalendar.formatToParts(now)
-  const part = (type: string) => Number(parts.find((p) => p.type === type)!.value)
-  const year = part('year')
-  const today = Date.UTC(year, part('month') - 1, part('day'))
+export function homeOccasion(now: Date = new Date(), place: CalendarPlace = KZ_PLACE): HomeOccasion {
+  const { year, month, day } = dateParts(now, place.timeZone)
+  const today = Date.UTC(year, month - 1, day)
   // Сначала поздравление, если праздник сегодня; иначе отсчёт до ближайшего праздника в его окне
   let next: { kind: 'countdown'; holiday: HolidayId; days: number } | null = null
-  for (const h of holidays) {
-    const window = 'countdown' in h ? h.countdown : 4
+  for (const h of holidaysFor(place.region)) {
+    const window = h.countdown ?? 4
     for (const y of [year, year + 1]) {
       const remaining = (Date.UTC(y, h.month - 1, h.day) - today) / 86400000
       if (remaining <= 0 && remaining > -h.duration) return { kind: 'greeting', holiday: h.id }
@@ -97,12 +136,12 @@ export function homeOccasion(now: Date = new Date()): HomeOccasion {
         next = { kind: 'countdown', holiday: h.id, days: remaining }
     }
   }
-  return next ?? { kind: 'season', season: seasonFor(now) }
+  return next ?? { kind: 'season', season: seasonFor(now, place) }
 }
 
-export function calendarSnapshot(now: Date = new Date()) {
-  const occasion = homeOccasion(now)
+export function calendarSnapshot(now: Date = new Date(), place: CalendarPlace = userPlace()) {
+  const occasion = homeOccasion(now, place)
   const season: Season =
     occasion.kind === 'season' ? occasion.season : holidays.find((h) => h.id === occasion.holiday)!.season
-  return { season, occasion }
+  return { season, occasion, region: place.region }
 }

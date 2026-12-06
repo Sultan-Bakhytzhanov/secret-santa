@@ -51,7 +51,10 @@ assert.equal(call('get', '/api/me', T[0]).data.avatar, 'tree')
 assert.equal(call('patch', '/api/me', T[0], { wishNote: 'hello' }).status, 200)
 // Свои категории вишлиста: обрезка пробелов и длины, без пустых и повторов, только строки
 {
-  const r = call('patch', '/api/me', T[0], { likes: ['books', '  Аниме  ', 'Аниме', '', 5, 'x'.repeat(60)], dislikes: ['Духи'] })
+  const r = call('patch', '/api/me', T[0], {
+    likes: ['books', '  Аниме  ', 'Аниме', '', 5, 'x'.repeat(60)],
+    dislikes: ['Духи'],
+  })
   assert.equal(r.status, 200)
   assert.deepEqual(r.data.likes, ['books', 'Аниме', 'x'.repeat(40)])
   assert.deepEqual(r.data.dislikes, ['Духи'])
@@ -77,19 +80,64 @@ assert.equal(call('delete', p + '/chats/recipient/' + privateMid, T[1]).status, 
 console.log('PASS: notification ownership, deletion, own message deletion and private chat scope')
 assert.equal(call('patch', p + '/exchange', T[0], { received: true }).status, 409)
 assert.equal(call('patch', p + '/exchange', T[15], { received: true }).status, 404)
-db.prepare("update groups set exchange_date='2020-01-01' where id=?").run(g.id)
 const pair = pairs[0],
   giver = T[users.findIndex((u) => u.user.id === pair.giver_id)],
   receiver = T[users.findIndex((u) => u.user.id === pair.receiver_id)]
+// Открытка от Санты: пишет только даритель, получатель видит её только с дня вручения и без имени
+{
+  const notCards = () =>
+    db
+      .prepare("select count(*) n from notifications where user_id = ? and kind = 'card'")
+      .get(users[T.indexOf(receiver)].user.id).n
+  assert.equal(call('put', p + '/card', giver, { body: '' }).status, 400)
+  assert.equal(call('put', p + '/card', giver, { body: 'x'.repeat(601) }).status, 400)
+  assert.equal(call('put', p + '/card', T[15], { body: 'чужой' }).status, 404)
+  const saved = call('put', p + '/card', giver, { body: '  С Новым годом!  ', design: 'tree' })
+  assert.equal(saved.status, 200)
+  assert.deepEqual(saved.data, { body: 'С Новым годом!', design: 'tree' })
+  assert.deepEqual(call('get', p, giver).data.myCard, { body: 'С Новым годом!', design: 'tree' })
+  assert.equal(call('get', p, receiver).data.santaCard, null)
+  assert.equal(call('put', p + '/card', giver, { body: 'С Новым годом, друг!', design: 'bogus' }).data.design, 'snow')
+  assert.equal(notCards(), 0)
+}
+db.prepare("update groups set exchange_date='2020-01-01' where id=?").run(g.id)
+{
+  const notCards = () =>
+    db
+      .prepare("select count(*) n from notifications where user_id = ? and kind = 'card'")
+      .get(users[T.indexOf(receiver)].user.id).n
+  assert.deepEqual(call('get', p, receiver).data.santaCard, {
+    body: 'С Новым годом, друг!',
+    design: 'snow',
+    from: null,
+  })
+  // Планировщик в день вручения присылает уведомление один раз, без имени Санты
+  const { tick } = await import('./server/scheduler.js')
+  tick(new Date('2026-12-06T07:00:00Z'))
+  tick(new Date('2026-12-06T08:00:00Z'))
+  assert.equal(notCards(), 1)
+  const giverName = users.find((u) => u.user.id === pair.giver_id).user.name
+  assert(
+    !db
+      .prepare("select body from notifications where user_id = ? and kind = 'card'")
+      .get(users[T.indexOf(receiver)].user.id)
+      .body.includes(giverName),
+  )
+  // Другие участники открытку не видят
+  const other = T[users.findIndex((u) => u.user.id !== pair.giver_id && u.user.id !== pair.receiver_id)]
+  assert.equal(call('get', p, other).data.santaCard?.body === 'С Новым годом, друг!', false)
+}
 assert.equal(call('get', p, receiver).data.santa, null)
 assert.equal(call('patch', p + '/exchange', receiver, { received: true }).status, 200)
 assert.equal(call('get', p, receiver).data.santa, null)
 assert.equal(call('patch', p + '/exchange', giver, { revealConsent: true }).status, 200)
 assert.equal(call('get', p, receiver).data.santa.name, users.find((u) => u.user.id === pair.giver_id).user.name)
+assert.equal(call('get', p, receiver).data.santaCard.from, users.find((u) => u.user.id === pair.giver_id).user.name)
 assert.equal(call('get', p, receiver).data.receivedCount, 1)
 assert.equal(call('patch', p + '/exchange', giver, { revealConsent: false }).status, 200)
 assert.equal(call('get', p, receiver).data.santa, null)
-console.log('PASS: exchange date gate, consent, progress, outsider denial')
+assert.equal(call('get', p, receiver).data.santaCard.from, null)
+console.log('PASS: exchange date gate, consent, progress, outsider denial, Santa card')
 // Реакции: переключение, счётчик и mine без user_id, границы чатов, каскад при удалении сообщения
 assert.equal(call('post', p + '/chats/general', T[1], { body: 'react me' }).status, 200)
 const rmid = call('get', p + '/chats/general', T[1]).data.at(-1).id
@@ -526,7 +574,13 @@ console.log(
     return call('post', '/api/auth/exchange', '', { code: c })
   }
   const health = call('get', '/api/health', '').data
-  assert.deepEqual(health.auth, { google: true, telegram: false, telegramBot: null, telegramBotId: null, emailCode: false })
+  assert.deepEqual(health.auth, {
+    google: true,
+    telegram: false,
+    telegramBot: null,
+    telegramBotId: null,
+    emailCode: false,
+  })
   // Google с почтой существующего аккаунта: входим в него и привязываем
   const g = await signIn('google', {
     iss: 'https://accounts.google.com',
@@ -588,7 +642,10 @@ console.log(
   assert.deepEqual(verifyTelegramWidget(signWidget(tgFields)), { id: '777', name: 'Тимур' })
   assert.equal(verifyTelegramWidget({ ...signWidget(tgFields), first_name: 'Другой' }), null)
   // Подписаны все присланные поля: новое поле от Telegram проходит, подменённое лишнее поле нет
-  assert.deepEqual(verifyTelegramWidget(signWidget({ ...tgFields, allows_write_to_pm: 'true' })), { id: '777', name: 'Тимур' })
+  assert.deepEqual(verifyTelegramWidget(signWidget({ ...tgFields, allows_write_to_pm: 'true' })), {
+    id: '777',
+    name: 'Тимур',
+  })
   assert.equal(verifyTelegramWidget({ ...signWidget(tgFields), allows_write_to_pm: 'true' }), null)
   assert.equal(verifyTelegramWidget(signWidget(tgFields, '42:OTHER')), null)
   assert.equal(verifyTelegramWidget(signWidget({ ...tgFields, auth_date: String(now - 90000) })), null)

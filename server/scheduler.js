@@ -2,7 +2,7 @@
 // Всё в 10:00 по Алматы. Раз в минуту проверяем, что пора сделать; сделанное пишем в scheduler_log,
 // поэтому перезапуск сервера ничего не повторяет. Запускается из app.listen.
 import { db } from './db.js'
-import { almatyNow, daysBetween, memberIds, notify, drawPairs, drawProblemText, applyDraw } from './lib.js'
+import { almatyNow, daysBetween, memberIds, notify, drawPairs, drawProblemText, applyDraw, notifyCard } from './lib.js'
 import { sendExchangeSoon } from './spec.js'
 
 const once = (key, fn) => {
@@ -51,6 +51,15 @@ export function tick(now = new Date()) {
     const n = daysBetween(today, g.exchange_date)
     if (n === 3 || n === 1) once(`soon:${g.id}:${g.exchange_date}:${n}`, () => sendExchangeSoon(g))
   }
+
+  // День вручения: получатели открыток узнают о них (каждый один раз, отметка notified в santa_cards)
+  const cards = db
+    .prepare(
+      `select distinct g.*, c.receiver_id as card_receiver from santa_cards c join groups g on g.id = c.group_id
+       where c.notified = 0 and g.status = 'drawn' and g.exchange_date is not null and g.exchange_date <= ?`,
+    )
+    .all(today)
+  for (const g of cards) notifyCard(g, g.card_receiver)
 }
 
 export function startScheduler() {

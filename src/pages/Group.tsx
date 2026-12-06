@@ -7,6 +7,7 @@ import { Avatar, Header, Icon, ICONS, TabBar } from '../components/ui'
 import { MomentsLink } from './Seasonal'
 import CorporateRoster from './CorporateRoster'
 import QrCode, { qrSvg } from '../components/QrCode'
+import { CardComposer, CardReveal } from '../components/SantaCard'
 import { CategoryChip } from '../components/CategoryChips'
 import { useUser } from '../App'
 import Countdown from '../components/Countdown'
@@ -82,6 +83,18 @@ export default function Group() {
     localStorage.setItem(seenKey, '1')
     setReveal(false)
   }
+  // Открытка от Санты: в день вручения сама открывается один раз, потом по кнопке
+  const [showCard, setShowCard] = useState(false)
+  const cardKey = `gifto_card_seen_${id}_${user?.id}_${g?.createdAt ?? ''}_${g?.drawVersion ?? 0}`
+  useEffect(() => {
+    // Сначала анимация жеребьёвки, если её ещё не видели, потом открытка: два окна сразу не показываем
+    const drawPending = !!g?.recipient && !localStorage.getItem(seenKey)
+    if (g?.santaCard && !reveal && !drawPending && !localStorage.getItem(cardKey)) setShowCard(true)
+  }, [g?.santaCard, g?.recipient, reveal, seenKey, cardKey])
+  const closeCard = useCallback(() => {
+    localStorage.setItem(cardKey, '1')
+    setShowCard(false)
+  }, [cardKey])
 
   async function draw() {
     setErr('')
@@ -175,6 +188,27 @@ export default function Group() {
         <MomentsLink g={g} />
         {g.corporate && g.isOrganizer && (
           <CorporateRoster id={g.id} code={g.code} open={g.status === 'open'} capacity={g.capacity ?? 200} />
+        )}
+        {g.santaCard && (
+          <section className="pad">
+            <button type="button" className="card santa-card-cta" onClick={() => setShowCard(true)}>
+              <span className="envelope-mini" aria-hidden="true">
+                💌
+              </span>
+              <span className="grow stack" style={{ gap: 2 }}>
+                <strong>
+                  {tr(
+                    'Вам открытка от Тайного Санты',
+                    'Сізге Құпия Аяз атадан ашықхат',
+                    'A card from your Secret Santa',
+                  )}
+                </strong>
+                <span className="muted small">
+                  {tr('Нажмите, чтобы открыть конверт', 'Конвертті ашу үшін басыңыз', 'Tap to open the envelope')}
+                </span>
+              </span>
+            </button>
+          </section>
         )}
         {g.exchangeOpen && (
           <section className="pad">
@@ -312,6 +346,7 @@ export default function Group() {
               />
               {translate(' Подарок куплен')}
             </label>
+            <CardComposer groupId={g.id} card={g.myCard} exchangeOpen={g.exchangeOpen} onSaved={load} />
             <Link className="btn ghost block" to={'/chats?group=' + g.id}>
               {translate('Написать получателю')}
             </Link>
@@ -506,7 +541,6 @@ export default function Group() {
                     <strong>{tr('Покинуть группу', 'Топтан шығу', 'Leave group')}</strong>
                     <small>{tr('Можно до жеребьёвки', 'Жеребеге дейін болады', 'Possible before the draw')}</small>
                   </span>
-                  <span className="manage-arrow">›</span>
                 </button>
               ) : (
                 !g.isOrganizer && (
@@ -534,7 +568,6 @@ export default function Group() {
                       )}
                     </small>
                   </span>
-                  <span className="manage-arrow">›</span>
                 </button>
               )}
             </div>
@@ -544,6 +577,7 @@ export default function Group() {
       </main>
       <TabBar />
       {showQr && g.status === 'open' && <InviteQr name={g.name} code={g.code} onClose={() => setShowQr(false)} />}
+      {showCard && g.santaCard && <CardReveal card={g.santaCard} onClose={closeCard} />}
       {reveal && r && (
         <DrawReveal
           members={g.membersList}

@@ -6,17 +6,44 @@ const instructions =
 
 // Повод по умолчанию: ближайший праздник с подарками по календарю Казахстана (Asia/Almaty).
 // В декабре это Новый год. Если человек сам назвал другой повод, эльф подбирает к нему
+// С 2026-12-06 календарь зависит от страны: фронт присылает часовой пояс браузера (без геолокации),
+// по нему выбираем набор праздников и считаем дату. Неизвестный пояс: международный набор
 const GIFT_HOLIDAYS = [
-  { name: 'Новый год', month: 1, day: 1, days: 1 },
-  { name: 'День всех влюблённых', month: 2, day: 14, days: 1 },
-  { name: '8 Марта', month: 3, day: 8, days: 1 },
-  { name: 'Наурыз', month: 3, day: 21, days: 3 },
-  { name: 'День защиты детей', month: 6, day: 1, days: 1 },
-  { name: 'День знаний', month: 9, day: 1, days: 1 },
+  { name: 'Новый год', month: 1, day: 1, days: 1, regions: 'KZ RU UZ KG INTL' },
+  { name: 'День всех влюблённых', month: 2, day: 14, days: 1, regions: 'KZ RU UZ KG INTL' },
+  { name: '8 Марта', month: 3, day: 8, days: 1, regions: 'KZ RU UZ KG INTL' },
+  { name: 'Наурыз', month: 3, day: 21, days: 3, regions: 'KZ UZ KG' },
+  { name: 'День защиты детей', month: 6, day: 1, days: 1, regions: 'KZ RU UZ KG' },
+  { name: 'День знаний', month: 9, day: 1, days: 1, regions: 'KZ RU KG' },
 ]
-export function nearestHoliday(now = new Date()) {
+export function regionFromTimeZone(tz) {
+  if (!tz) return 'KZ'
+  if (/^Asia\/(Almaty|Qostanay|Aqtobe|Aqtau|Atyrau|Oral|Qyzylorda)$/.test(tz)) return 'KZ'
+  if (/^Asia\/(Tashkent|Samarkand)$/.test(tz)) return 'UZ'
+  if (tz === 'Asia/Bishkek') return 'KG'
+  if (
+    /^(Europe\/(Moscow|Kaliningrad|Samara|Volgograd|Saratov|Ulyanovsk|Astrakhan|Kirov)|Asia\/(Yekaterinburg|Omsk|Novosibirsk|Barnaul|Tomsk|Novokuznetsk|Krasnoyarsk|Irkutsk|Chita|Yakutsk|Khandyga|Vladivostok|Ust-Nera|Magadan|Sakhalin|Srednekolymsk|Kamchatka|Anadyr))$/.test(
+      tz,
+    )
+  )
+    return 'RU'
+  return 'INTL'
+}
+// Только настоящий IANA-пояс, иначе Казахстан
+export function safeTimeZone(tz) {
+  if (typeof tz !== 'string' || tz.length > 64) return 'Asia/Almaty'
+  try {
+    new Intl.DateTimeFormat('en-GB', { timeZone: tz })
+    return tz
+  } catch {
+    return 'Asia/Almaty'
+  }
+}
+export function nearestHoliday(now = new Date(), timeZone = 'Asia/Almaty') {
+  const tz = safeTimeZone(timeZone)
+  const region = regionFromTimeZone(tz)
   const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Almaty',
+    timeZone: tz,
     year: 'numeric',
     month: 'numeric',
     day: 'numeric',
@@ -24,7 +51,7 @@ export function nearestHoliday(now = new Date()) {
   const part = (t) => Number(parts.find((p) => p.type === t).value)
   const today = Date.UTC(part('year'), part('month') - 1, part('day'))
   let best = null
-  for (const h of GIFT_HOLIDAYS)
+  for (const h of GIFT_HOLIDAYS.filter((x) => x.regions.split(' ').includes(region)))
     for (const y of [part('year'), part('year') + 1]) {
       const inDays = (Date.UTC(y, h.month - 1, h.day) - today) / 86400000
       // Праздник идёт сегодня (Наурыз три дня) или ещё впереди
@@ -32,8 +59,8 @@ export function nearestHoliday(now = new Date()) {
     }
   return best
 }
-export function occasionNote(now = new Date()) {
-  const h = nearestHoliday(now)
+export function occasionNote(now = new Date(), timeZone = 'Asia/Almaty') {
+  const h = nearestHoliday(now, timeZone)
   const when = h.inDays === 0 ? 'сегодня' : `через ${h.inDays} дн.`
   return ` Повод по умолчанию: ближайший праздник, ${h.name} (${when}). Не спрашивай о поводе и подбирай идеи с настроением этого праздника. Если пользователь сам назвал другой повод, подбирай подарки к нему.`
 }
@@ -90,7 +117,14 @@ const localReply = (history, language) =>
 const newClient = (apiKey) => new Anthropic({ apiKey, timeout: 25000, maxRetries: 1 })
 
 // recipient: { context, local } — идеи по вишлисту получателя (server/elf-recipient.js)
-export async function askElf(history, env = process.env, makeClient = newClient, language = 'ru', recipient = null) {
+export async function askElf(
+  history,
+  env = process.env,
+  makeClient = newClient,
+  language = 'ru',
+  recipient = null,
+  timeZone = 'Asia/Almaty',
+) {
   if (!validHistory(history)) throw new Error('INVALID_HISTORY')
   // Без ключа эльф отвечает готовыми советами
   if (!env.ANTHROPIC_API_KEY) {
@@ -106,7 +140,7 @@ export async function askElf(history, env = process.env, makeClient = newClient,
       output_config: { effort: 'low' },
       system:
         instructions +
-        occasionNote() +
+        occasionNote(new Date(), timeZone) +
         (recipient ? recipient.context : '') +
         ' Respond in ' +
         (LANGUAGE_NAME[language] || 'Russian') +
