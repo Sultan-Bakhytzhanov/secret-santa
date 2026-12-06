@@ -12,7 +12,9 @@ const cases = {
   '04-24': 'unity',
   '05-03': 'ribbon',
   '06-01': 'children',
-  '06-29': 'capital',
+  '06-29': 'summer',
+  '07-06': 'summer',
+  '12-16': 'winter',
   '07-08': 'summer',
   '09-01': 'knowledge',
   '10-20': 'republic',
@@ -40,7 +42,8 @@ const countdownCases = [
 for (const [date, expected] of countdownCases) assert.equal(daysToNewYear(new Date(date)), expected, date)
 console.log(`${countdownCases.length} New Year countdown checks passed`)
 
-const { homeOccasion, holidays } = await import('../src/season-calendar.ts')
+const { homeOccasion, holidaysFor } = await import('../src/season-calendar.ts')
+const holidays = holidaysFor('KZ')
 let checked = 0
 for (const h of holidays) {
   const start = Date.UTC(2027, h.month - 1, h.day, 7)
@@ -69,18 +72,19 @@ assert.deepEqual(homeOccasion(new Date('2026-12-06T12:00:00+05:00')), {
   holiday: 'newYear',
   days: 26,
 })
-// Ближайший праздник важнее: 13 декабря отсчёт до Дня Независимости, 16-го поздравление, 17-го снова Новый год
-assert.deepEqual(homeOccasion(new Date('2026-12-13T12:00:00+05:00')), {
-  kind: 'countdown',
-  holiday: 'independence',
-  days: 3,
-})
-assert.deepEqual(homeOccasion(new Date('2026-12-16T12:00:00+05:00')), { kind: 'greeting', holiday: 'independence' })
-assert.deepEqual(homeOccasion(new Date('2026-12-17T12:00:00+05:00')), {
-  kind: 'countdown',
-  holiday: 'newYear',
-  days: 15,
-})
+// Декабрь только про Новый год (решение Di): 13, 16 и 17 декабря отсчёт до Нового года
+for (const [d, days] of [
+  ['13', 19],
+  ['16', 16],
+  ['17', 15],
+])
+  assert.deepEqual(homeOccasion(new Date(`2026-12-${d}T12:00:00+05:00`)), {
+    kind: 'countdown',
+    holiday: 'newYear',
+    days,
+  })
+// Дня столицы больше нет: 6 июля обычный летний сезон
+assert.deepEqual(homeOccasion(new Date('2027-07-06T12:00:00+05:00')), { kind: 'season', season: 'summer' })
 assert.deepEqual(homeOccasion(new Date('2026-11-30T12:00:00+05:00')).kind, 'season')
 console.log(`${checked + 8} holiday message checks passed`)
 

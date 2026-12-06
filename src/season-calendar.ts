@@ -60,7 +60,6 @@ export function seasonFor(now: Date = new Date(), place: CalendarPlace = KZ_PLAC
   const has = (id: HolidayId) => holidaysFor(place.region).some((h) => h.id === id)
   const kz = place.region === 'KZ'
   if (md >= 1220 || md <= 110) return 'winter'
-  if (kz && md >= 1210 && md <= 1217) return 'independence'
   if (md >= 1201) return 'winter'
   if (has('children') && md >= 527 && md <= 602) return 'children'
   if (has('knowledge') && md >= 826 && md <= 902) return 'knowledge'
@@ -68,7 +67,6 @@ export function seasonFor(now: Date = new Date(), place: CalendarPlace = KZ_PLAC
   if (has('women') && md >= 301 && md <= 309) return 'spring'
   if (has('nauryz') && md >= 314 && md <= 324) return 'nauryz'
   if (kz && md >= 424 && md <= 502) return 'unity'
-  if (kz && md >= 629 && md <= 707) return 'capital'
   if (kz && md >= 1020 && md <= 1026) return 'republic'
   if (has('halloween') && md >= 1027 && md <= 1101) return 'halloween'
   if (md < 301) return 'frost'
@@ -105,7 +103,8 @@ type Holiday = { id: HolidayId; season: Season; month: number; day: number; dura
 const pick = (...ids: HolidayId[]) => holidays.filter((h) => ids.includes(h.id)) as readonly Holiday[]
 // Какие праздники есть в стране. День независимости у Узбекистана 1 сентября, у Кыргызстана 31 августа
 const REGION_HOLIDAYS: Record<Region, readonly Holiday[]> = {
-  KZ: holidays as readonly Holiday[],
+  // Решение Di 2026-12-06: без Дня столицы, а декабрь целиком отдан Новому году (без Дня Независимости 16 декабря)
+  KZ: pick('newYear', 'valentine', 'women', 'nauryz', 'unity', 'republic', 'halloween', 'children', 'knowledge'),
   RU: pick('newYear', 'valentine', 'women', 'children', 'knowledge', 'halloween'),
   UZ: [
     ...pick('newYear', 'valentine', 'women', 'nauryz', 'children', 'halloween'),
