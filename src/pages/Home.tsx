@@ -359,26 +359,16 @@ export default function Home() {
                     placeholder={translate('Офис 2026')}
                   />
                 </label>
-                <div style={{ display: 'flex', gap: 14 }}>
-                  <label className="field" style={{ flex: 1 }}>
-                    {translate('Бюджет от, ₸')}
-                    <input
-                      inputMode="numeric"
-                      value={f.budgetMin}
-                      onChange={(e) => setF({ ...f, budgetMin: e.target.value.replace(/\D/g, '') })}
-                      placeholder="5000"
-                    />
-                  </label>
-                  <label className="field" style={{ flex: 1 }}>
-                    {translate('До, ₸')}
-                    <input
-                      inputMode="numeric"
-                      value={f.budget}
-                      onChange={(e) => setF({ ...f, budget: e.target.value.replace(/\D/g, '') })}
-                      placeholder="10000"
-                    />
-                  </label>
-                </div>
+                {/* Только потолок суммы: «Бюджет от» убрали по отзывам тестировщиков (решение Di) */}
+                <label className="field">
+                  {tr('Бюджет до, ₸', 'Бюджет, ₸ дейін', 'Budget up to, ₸')}
+                  <input
+                    inputMode="numeric"
+                    value={f.budget}
+                    onChange={(e) => setF({ ...f, budget: e.target.value.replace(/\D/g, '') })}
+                    placeholder="10000"
+                  />
+                </label>
                 <label className="field">
                   {tr('Дата жеребьёвки (необязательно)', 'Жеребе күні (міндетті емес)', 'Draw date (optional)')}
                   <input type="date" value={f.drawDate} onChange={(e) => setF({ ...f, drawDate: e.target.value })} />

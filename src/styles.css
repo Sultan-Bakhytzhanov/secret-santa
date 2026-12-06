@@ -5369,3 +5369,38 @@ html {
   background: #1f2922;
   color: #e8efdf;
 }
+
+/* Подсказки в полях светлее введённого текста (отзывы тестировщиков) */
+.gifto-shell :is(input, textarea)::placeholder {
+  color: #9b9584 !important;
+  opacity: 1;
+}
+.gifto-shell[data-theme='dark'] :is(input, textarea)::placeholder {
+  color: #7d887f !important;
+}
+
+/* Панель «Открыть бота в Telegram» в профиле */
+.gifto-shell .tg-link-panel {
+  margin: 0 20px 14px;
+  gap: 10px;
+}
+.gifto-shell .tg-link-panel a.btn {
+  text-decoration: none;
+  text-align: center;
+}
+.gifto-shell .tg-code {
+  align-self: flex-start;
+  padding: 8px 12px;
+  border: 1px dashed #9b9584;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 14px;
+  cursor: copy;
+  user-select: all;
+  word-break: break-all;
+}
+.gifto-shell .tg-link-panel a.btn.pine {
+  color: #fff8ea !important;
+}

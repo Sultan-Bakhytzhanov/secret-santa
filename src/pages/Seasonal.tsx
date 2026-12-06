@@ -112,9 +112,9 @@ export function HomeCollections() {
           <strong>{tr('Складчины', 'Ортақ жинақтар', 'Gift collections')}</strong>
           <small>
             {tr(
-              'Общие подарки и учёт взносов',
-              'Ортақ сыйлықтар мен жарналар',
-              'Shared gifts and contribution tracking',
+              'Скинуться вместе на один большой подарок',
+              'Бір үлкен сыйлыққа бірге жинау',
+              'Chip in together for one big gift',
             )}
           </small>
         </span>
@@ -186,6 +186,17 @@ export function Collections() {
         {err && <div className="error">{translate(err)}</div>}
         {!id ? (
           <>
+            {/* Тестировщики не поняли, что такое складчина: объясняем на самой странице */}
+            <div className="card stack collection-intro">
+              <strong>{tr('Что такое складчина', 'Ортақ жинақ деген не', 'What is a gift collection')}</strong>
+              <p className="muted small">
+                {tr(
+                  'Когда несколько человек скидываются на один подарок: например, коллеги дарят начальнику или друзья дарят имениннику. Создайте складчину, укажите цель и сумму и отправьте код участникам. Каждый отмечает свой взнос, а все видят, сколько уже собрали. Деньги переводите как обычно, Gifto только ведёт учёт.',
+                  'Бірнеше адам бір сыйлыққа ақша жинағанда: мысалы, әріптестер басшыға немесе достар туған күн иесіне сыйлайды. Жинақ құрып, мақсат пен соманы көрсетіп, кодты қатысушыларға жіберіңіз. Әркім өз жарнасын белгілейді, бәрі қанша жиналғанын көреді. Ақшаны әдеттегідей аударасыз, Gifto тек есеп жүргізеді.',
+                  'Several people chip in for one gift: colleagues for their boss or friends for a birthday. Create a collection, set the goal and amount, and share the code. Everyone marks their contribution and sees the total. Money moves as usual, Gifto only keeps track.',
+                )}
+              </p>
+            </div>
             <button className="btn pine block" onClick={() => Q(!editing)}>
               {editing ? translate('Отмена') : tr('Новая складчина', 'Жаңа жинақ', 'New collection')}
             </button>

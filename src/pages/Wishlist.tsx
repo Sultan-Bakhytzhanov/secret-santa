@@ -1,5 +1,5 @@
 import { useLanguage } from '../language'
-import { translate, locale } from '../language'
+import { translate, locale, tr } from '../language'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useUser } from '../App'
@@ -83,7 +83,7 @@ export default function Wishlist() {
           ))}
           {!editing && !dislikes.length && <span className="muted">{translate('Не указано')}</span>}
         </div>
-        <h2>{translate('Конкретные желания')}</h2>
+        <h2>{tr('Пожелания своими словами', 'Өз сөзіңізбен тілектер', 'Wishes in your own words')}</h2>
         {editing ? (
           <>
             <textarea
@@ -91,6 +91,11 @@ export default function Wishlist() {
               rows={6}
               maxLength={5000}
               value={note}
+              placeholder={tr(
+                'Что вам нравится, любимые цвета, размеры одежды',
+                'Не ұнайды, сүйікті түстер, киім өлшемдері',
+                'What you like, favorite colors, clothing sizes',
+              )}
               onChange={(e) => N(e.target.value)}
             />
             <span className="muted small">{note.length}/5000</span>
@@ -98,6 +103,7 @@ export default function Wishlist() {
         ) : (
           <div className="wish multiline">{note || translate('Пока нет комментария')}</div>
         )}
+        {(editing || items.length > 0) && <h2>{translate('Конкретные подарки')}</h2>}
         {items.map((x, i) => (
           <div className="card stack" key={i}>
             {editing ? (

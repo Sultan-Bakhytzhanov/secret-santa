@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import Anthropic from '@anthropic-ai/sdk'
-import { askElf, validHistory, ELF_MODEL } from '../server/elf.js'
+import { askElf, validHistory, ELF_MODEL, nearestHoliday } from '../server/elf.js'
 
 const h = [{ role: 'user', content: 'Что подарить любителю книг?' }]
 assert(validHistory(h))
@@ -25,6 +25,7 @@ const response = await askElf(
     assert.equal(body.model, 'claude-haiku-5-5')
     assert.deepEqual(body.messages, h)
     assert.match(body.system, /Respond in English/)
+    assert.match(body.system, /Повод по умолчанию: ближайший праздник/)
     return {
       stop_reason: 'end_turn',
       content: [
@@ -60,3 +61,14 @@ await assert.rejects(
   /UPSTREAM_ERROR/,
 )
 console.log('PASS: elf validation, local answers, Claude request, refusal, upstream failure')
+
+// Повод по умолчанию: ближайший праздник по времени Алматы
+const at = (d) => nearestHoliday(new Date(d))
+assert.deepEqual(at('2026-12-06T12:00:00+05:00'), { name: 'Новый год', inDays: 26 })
+assert.deepEqual(at('2026-12-31T23:30:00+05:00'), { name: 'Новый год', inDays: 1 })
+assert.deepEqual(at('2027-01-01T10:00:00+05:00'), { name: 'Новый год', inDays: 0 })
+assert.deepEqual(at('2027-01-02T10:00:00+05:00'), { name: 'День всех влюблённых', inDays: 43 })
+assert.deepEqual(at('2027-03-09T10:00:00+05:00'), { name: 'Наурыз', inDays: 12 })
+assert.deepEqual(at('2027-03-23T10:00:00+05:00'), { name: 'Наурыз', inDays: 0 })
+assert.deepEqual(at('2027-09-02T10:00:00+05:00'), { name: 'Новый год', inDays: 121 })
+console.log('PASS: elf default occasion is the nearest gift holiday')

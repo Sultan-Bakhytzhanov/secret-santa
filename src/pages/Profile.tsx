@@ -38,46 +38,71 @@ export default function Profile() {
     return () => document.removeEventListener('visibilitychange', refresh)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  async function confirmPhone() {
-    // Окно открываем сразу по нажатию, иначе браузер заблокирует его как всплывающее
-    const w = window.open('', '_blank')
+  // Бот Telegram открываем обычной ссылкой по нажатию, без всплывающего окна: во встроенных браузерах
+  // (Kaspi, Instagram) пустое окно и переход в нём ломались. Запасной путь: найти бота и отправить ему код
+  const [tgLink, setTgLink] = useState<{ url: string; purpose: 'phone' | 'notify' } | null>(null)
+  async function openBot(purpose: 'phone' | 'notify') {
+    setPhoneNote('')
     try {
-      const r = await api<{ url: string }>('/auth/telegram/link', 'POST')
-      if (w) w.location.href = r.url
-      else window.location.href = r.url
-      setPhoneNote(
-        tr(
-          'Откройте бота в Telegram, нажмите «Старт» и «Поделиться номером», затем вернитесь сюда',
-          'Telegram-дағы ботты ашып, «Бастау» және «Нөмірмен бөлісу» басыңыз, содан кейін осында оралыңыз',
-          'Open the bot in Telegram, press Start and Share phone, then come back here',
-        ),
+      const r = await api<{ url: string }>(
+        purpose === 'phone' ? '/auth/telegram/link' : '/telegram/notify-link',
+        'POST',
       )
+      setTgLink({ url: r.url, purpose })
     } catch (e) {
-      w?.close()
       setPhoneNote((e as Error).message)
     }
   }
-  // Уведомления в Telegram. Telegram уже привязан (вход или номер через бота): просто переключатель.
-  // Не привязан: открываем бота по ссылке с кодом, бот привязывает этот Telegram и включает уведомления
-  const [tgNote, setTgNote] = useState('')
-  async function linkTelegramNotify() {
-    const w = window.open('', '_blank')
-    try {
-      const r = await api<{ url: string }>('/telegram/notify-link', 'POST')
-      if (w) w.location.href = r.url
-      else window.location.href = r.url
-      setTgNote(
-        tr(
-          'Откройте бота в Telegram и нажмите «Старт», затем вернитесь сюда',
-          'Telegram-дағы ботты ашып, «Бастау» басыңыз, содан кейін осында оралыңыз',
-          'Open the bot in Telegram, press Start, then come back here',
-        ),
-      )
-    } catch (e) {
-      w?.close()
-      setTgNote((e as Error).message)
-    }
-  }
+  // Вернулся из Telegram и всё подтвердилось: панель больше не нужна
+  useEffect(() => {
+    if ((tgLink?.purpose === 'phone' && user?.phoneVerified) || (tgLink?.purpose === 'notify' && user?.tgNotify))
+      setTgLink(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.phoneVerified, user?.tgNotify])
+  const confirmPhone = () => openBot('phone')
+  const linkTelegramNotify = () => openBot('notify')
+  const tgCode = tgLink?.url.split('start=')[1] ?? ''
+  const tgBot = tgLink?.url.match(/t\.me\/([\w]+)/)?.[1] ?? ''
+  const tgPanel = tgLink && (
+    <div className="card stack tg-link-panel">
+      <strong>
+        {tgLink.purpose === 'phone'
+          ? tr('Подтверждение номера', 'Нөмірді растау', 'Confirm your phone')
+          : tr('Уведомления в Telegram', 'Telegram-дағы хабарламалар', 'Telegram notifications')}
+      </strong>
+      <span className="muted small">
+        {tgLink.purpose === 'phone'
+          ? tr(
+              'Откройте бота, нажмите «Старт», затем «Поделиться номером» и вернитесь на эту страницу.',
+              'Ботты ашып, «Бастау», содан кейін «Нөмірмен бөлісу» басыңыз да, осы бетке оралыңыз.',
+              'Open the bot, press Start, then Share phone, and come back to this page.',
+            )
+          : tr(
+              'Откройте бота, нажмите «Старт» и вернитесь на эту страницу.',
+              'Ботты ашып, «Бастау» басыңыз да, осы бетке оралыңыз.',
+              'Open the bot, press Start and come back to this page.',
+            )}
+      </span>
+      <a className="btn pine block" href={tgLink.url} target="_blank" rel="noopener noreferrer">
+        {tr('Открыть бота в Telegram', 'Ботты Telegram-да ашу', 'Open the bot in Telegram')}
+      </a>
+      <span className="muted small">
+        {tr('Не открывается? Найдите в Telegram', 'Ашылмаса, Telegram-да табыңыз', 'Not opening? Find')} @{tgBot}{' '}
+        {tr('и отправьте ему:', 'және жіберіңіз:', 'in Telegram and send:')}
+      </span>
+      <button
+        type="button"
+        className="tg-code"
+        onClick={() => navigator.clipboard?.writeText('/start ' + tgCode).catch(() => {})}
+        aria-label={tr('Скопировать команду', 'Команданы көшіру', 'Copy command')}
+      >
+        /start {tgCode}
+      </button>
+      <button type="button" className="link" onClick={() => setTgLink(null)}>
+        {translate('Отмена')}
+      </button>
+    </div>
+  )
   const [rooms, setRooms] = useState<(Group & { recipientName: string | null })[]>([])
   useEffect(() => {
     api<(Group & { recipientName: string | null })[]>('/groups')
@@ -280,18 +305,17 @@ export default function Profile() {
               <div className="grow">
                 <span>{tr('Уведомления в Telegram', 'Telegram-дағы хабарламалар', 'Telegram notifications')}</span>
                 <span className="muted small">
-                  {tgNote ||
-                    (user.telegramLinked
-                      ? tr(
-                          'Жеребьёвка, сообщения в чатах и ответы поддержки придут от бота, когда сайт закрыт',
-                          'Жеребе, чат хабарлары және қолдау жауаптары сайт жабық кезде боттан келеді',
-                          'Draws, chat messages and support replies come from the bot while the site is closed',
-                        )
-                      : tr(
-                          'Подключите бота, чтобы не пропустить жеребьёвку и сообщения',
-                          'Жеребе мен хабарламаларды өткізіп алмау үшін ботты қосыңыз',
-                          'Connect the bot so you do not miss draws and messages',
-                        ))}
+                  {user.telegramLinked
+                    ? tr(
+                        'Жеребьёвка, сообщения в чатах и ответы поддержки придут от бота, когда сайт закрыт',
+                        'Жеребе, чат хабарлары және қолдау жауаптары сайт жабық кезде боттан келеді',
+                        'Draws, chat messages and support replies come from the bot while the site is closed',
+                      )
+                    : tr(
+                        'Подключите бота, чтобы не пропустить жеребьёвку и сообщения',
+                        'Жеребе мен хабарламаларды өткізіп алмау үшін ботты қосыңыз',
+                        'Connect the bot so you do not miss draws and messages',
+                      )}
                 </span>
               </div>
               <button
@@ -304,6 +328,7 @@ export default function Profile() {
             </div>
           )}
         </section>
+        {tgPanel}
         <div className="profile-menu">
           <Link className="row wishlist-link profile-menu-row" to={user.quizDone ? '/wishlist' : '/quiz?from=profile'}>
             <span className="profile-action-icon">

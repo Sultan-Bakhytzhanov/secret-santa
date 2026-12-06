@@ -1,5 +1,5 @@
 import { useLanguage } from '../language'
-import { translate, locale } from '../language'
+import { translate, locale, tr } from '../language'
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api, type User } from '../api'
@@ -17,7 +17,11 @@ const steps = () => [
   },
   {
     title: translate('Есть конкретные желания?'),
-    hint: translate('Например: «шарф, зелёный или серый» или «книга Абай жолы». Размеры тоже сюда.'),
+    hint: tr(
+      'Расскажите о себе своими словами, а если уже знаете, что хотите, добавьте конкретные подарки ниже.',
+      'Өзіңіз туралы өз сөзіңізбен жазыңыз, ал нақты не қалайтыныңызды білсеңіз, төменде сыйлықтарды қосыңыз.',
+      'Describe yourself in your own words, and if you already know what you want, add specific gifts below.',
+    ),
   },
 ]
 
@@ -124,17 +128,37 @@ export default function Quiz() {
           </div>
         ) : (
           <div className="stack">
+            {/* Два поля путали: первое — общее описание словами, второе — список подарков со ссылками */}
+            <h2>{tr('Пожелания своими словами', 'Өз сөзіңізбен тілектер', 'Wishes in your own words')}</h2>
+            <span className="muted small" style={{ marginTop: -6 }}>
+              {tr(
+                'Что вам нравится, любимые цвета, размеры одежды',
+                'Не ұнайды, сүйікті түстер, киім өлшемдері',
+                'What you like, favorite colors, clothing sizes',
+              )}
+            </span>
             <textarea
               maxLength={5000}
               className="box-input"
               value={note}
               onChange={(e) => setNote(e.target.value)}
               rows={6}
-              placeholder={translate('Шарф, зелёный или серый. Размер одежды S')}
+              placeholder={tr(
+                'Например: люблю уютные вещи и чай, размер одежды M',
+                'Мысалы: жайлы заттар мен шайды жақсы көремін, киім өлшемі M',
+                'For example: I love cozy things and tea, clothing size M',
+              )}
               style={{ padding: 12, resize: 'vertical', lineHeight: 1.4, border: '2px solid var(--ink)' }}
             />
             <span className="muted small">{note.length}/5000</span>
             <h2>{translate('Конкретные подарки')}</h2>
+            <span className="muted small" style={{ marginTop: -6 }}>
+              {tr(
+                'Необязательно. Название и, если есть, ссылка на магазин',
+                'Міндетті емес. Атауы және болса, дүкенге сілтеме',
+                'Optional. A name and, if you have one, a store link',
+              )}
+            </span>
             {items.map((item, i) => (
               <div className="card stack" key={i}>
                 <input
