@@ -1,5 +1,3 @@
-// Демо-данные: 4 человека и группа «Офис 2026» с кодом DEMO26. Пароль у всех 123456.
-// Добавляет, ничего не стирая. Полная очистка с демо — npm run seed (server/seed.js)
 import bcrypt from 'bcryptjs'
 import { db } from './db.js'
 

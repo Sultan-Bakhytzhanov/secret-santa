@@ -4,7 +4,6 @@ import { tr, translate, useLanguage } from '../language'
 import { Icon, ICONS } from '../components/ui'
 
 type Invite = { id: number; name: string; email: string; joined: boolean }
-// CSV from Excel: UTF-8, comma or semicolon (also tab-separated), quoted cells.
 export function parseRoster(text: string) {
   text = text.replace(/^\uFEFF/, '')
   const first = text.split(/\r?\n/)[0] || ''

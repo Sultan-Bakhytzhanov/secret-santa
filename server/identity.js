@@ -1,22 +1,9 @@
-// Проверка почты и телефона, вход через Google и Telegram.
-//
-// Почта: у домена должен быть почтовый сервер (MX), а если настроена отправка писем (server/mail.js),
-// аккаунт создаётся только после кода из письма.
-// Телефон: один номер — один аккаунт. Подтверждение номера — через бота: ссылка t.me/<бот>?start=<код>,
-// человек жмёт «Поделиться номером», бот проверяет, что это его собственный контакт.
-// Google: OpenID Connect, Authorization Code + PKCE через редирект.
-//   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET — Google Cloud → Credentials → OAuth client
-//   PUBLIC_URL (необязательно) — адрес сайта для redirect_uri, иначе берётся из запроса
-// Telegram: классический Login Widget, подпись проверяется токеном бота TELEGRAM_BOT_TOKEN.
-//   Домен сайта задаётся в @BotFather → бот → Bot Settings → Domain
 import crypto from 'node:crypto'
 import { promises as dns } from 'node:dns'
 import { db } from './db.js'
 import { newToken, notify } from './lib.js'
 import { callTelegram } from './telegram.js'
 
-// ---------- телефон ----------
-// Казахстанские и прочие номера: только цифры, 8XXXXXXXXXX -> 7XXXXXXXXXX
 export function normalizePhone(raw) {
   let d = String(raw || '').replace(/\D/g, '')
   if (d.length === 11 && d.startsWith('8')) d = '7' + d.slice(1)
@@ -27,7 +14,6 @@ export const phoneValid = (raw) => {
   const d = normalizePhone(raw)
   return d.length >= 10 && d.length <= 15
 }
-// Номер уже занят другим аккаунтом? Пустой номер не занят никогда
 export function phoneTaken(raw, exceptUid = 0) {
   const d = normalizePhone(raw)
   if (!d) return false
@@ -37,9 +23,7 @@ export function phoneTaken(raw, exceptUid = 0) {
     .some((u) => normalizePhone(u.phone) === d)
 }
 
-// ---------- почта ----------
 export const mxCheckEnabled = (env = process.env) => env.EMAIL_MX_CHECK !== '0'
-// true — у домена есть почтовый сервер. Если DNS недоступен, не блокируем регистрацию
 export async function mailDomainOk(email, resolveMx = dns.resolveMx) {
   const domain = String(email).split('@').pop().toLowerCase()
   try {
@@ -56,7 +40,6 @@ const CODE_TTL = 15 * 60 * 1000
 const RESEND_AFTER = 60 * 1000
 const codeHash = (email, code) => crypto.createHash('sha256').update(`${email.toLowerCase()}:${code}`).digest('hex')
 
-// Сохранить заявку на регистрацию и вернуть код (письмо отправляет вызывающий)
 export function startEmailCode(email, payload, now = Date.now()) {
   const old = db.prepare('select sent_at from email_codes where email = ?').get(email)
   if (old && now - old.sent_at < RESEND_AFTER)
@@ -69,7 +52,6 @@ export function startEmailCode(email, payload, now = Date.now()) {
   ).run(email, codeHash(email, code), JSON.stringify(payload), now + CODE_TTL, now)
   return { code }
 }
-// Проверить код: { payload } или { error, status }. Пять попыток, потом заново
 export function checkEmailCode(email, code, now = Date.now()) {
   const row = db.prepare('select * from email_codes where email = ?').get(String(email || '').trim())
   if (!row || row.expires_at < now) return { error: 'Код устарел. Зарегистрируйтесь ещё раз.', status: 410 }
@@ -82,9 +64,8 @@ export function checkEmailCode(email, code, now = Date.now()) {
   return { payload: JSON.parse(row.payload) }
 }
 
-// ---------- JWT (id_token) ----------
 const b64url = (s) => Buffer.from(s, 'base64url')
-const jwksCache = new Map() // url -> { keys, at }
+const jwksCache = new Map()
 async function jwks(url, fetchImpl, force = false) {
   const c = jwksCache.get(url)
   if (c && !force && Date.now() - c.at < 3600_000) return c.keys
@@ -100,7 +81,6 @@ const ALGS = {
   ES384: { hash: 'sha384', dsaEncoding: 'ieee-p1363' },
   EdDSA: { hash: null },
 }
-// Проверить подпись и поля id_token. Бросает ошибку, если что-то не так
 export async function verifyIdToken(token, { jwksUrl, issuers, audience, nonce, fetchImpl = fetch, now = Date.now() }) {
   const parts = String(token).split('.')
   if (parts.length !== 3) throw new Error('bad token')
@@ -130,7 +110,6 @@ export async function verifyIdToken(token, { jwksUrl, issuers, audience, nonce, 
   return claims
 }
 
-// ---------- провайдеры ----------
 export const PROVIDERS = {
   google: {
     env: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'],
@@ -148,16 +127,14 @@ const creds = (name, env = process.env) => {
   return { clientId: env[id], clientSecret: env[secret] }
 }
 
-// Адрес сайта для redirect_uri: PUBLIC_URL или из заголовков прокси (Railway ставит X-Forwarded-Proto)
 export function siteUrl(req, env = process.env) {
   if (env.PUBLIC_URL) return env.PUBLIC_URL.replace(/\/+$/, '')
   const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0] || 'http'
   return `${proto}://${req.headers['x-forwarded-host'] || req.headers.host}`
 }
 
-// Состояние входа живёт 10 минут в памяти одного процесса (как и SSE)
-const pending = new Map() // state -> { provider, verifier, nonce, redirectUri, exp }
-const loginCodes = new Map() // code -> { uid, exp }
+const pending = new Map()
+const loginCodes = new Map()
 const sweep = (m) => {
   const now = Date.now()
   for (const [k, v] of m) if (v.exp < now) m.delete(k)
@@ -185,7 +162,6 @@ export function authorizeUrl(name, req, env = process.env) {
   return `${p.authUrl}?${q}`
 }
 
-// Обменять code на id_token и проверить его. Возвращает { claims } или бросает ошибку
 export async function finishAuthorize(name, { code, state }, { env = process.env, fetchImpl = fetch } = {}) {
   const st = pending.get(state)
   pending.delete(state)
@@ -215,8 +191,7 @@ export async function finishAuthorize(name, { code, state }, { env = process.env
   return { claims }
 }
 
-// ---------- кто вошёл ----------
-const telegramEmail = (id) => `tg${id}@telegram.gifto` // почты нет, а колонка обязательная и уникальная
+const telegramEmail = (id) => `tg${id}@telegram.gifto`
 export const isPlaceholderEmail = (email) => /@telegram\.gifto$/i.test(email || '')
 
 function createUser({ name, email, phone = '', emailVerified = 0, phoneVerified = 0, google = null, telegram = null }) {
@@ -229,7 +204,6 @@ function createUser({ name, email, phone = '', emailVerified = 0, phoneVerified 
   return Number(r.lastInsertRowid)
 }
 
-// Google: по google_sub, иначе по подтверждённой почте (привязываем), иначе новый аккаунт
 export function userFromGoogle(c) {
   const sub = String(c.sub)
   const found = db.prepare('select id from users where google_sub = ?').get(sub)
@@ -245,11 +219,8 @@ export function userFromGoogle(c) {
   return { uid: createUser({ name, email: c.email, emailVerified: 1, google: sub }), created: true }
 }
 
-// ---------- Telegram Login Widget ----------
-// Проверка данных виджета: HMAC-SHA256(строка полей по алфавиту, SHA256(токен бота)) == hash, не старше суток
 export function verifyTelegramWidget(query, token = process.env.TELEGRAM_BOT_TOKEN, now = Date.now()) {
   if (!token || !query?.hash || !query?.id || !query?.auth_date) return null
-  // По документации Telegram подписаны все присланные поля, кроме hash, в алфавитном порядке
   const check = Object.keys(query)
     .filter((k) => k !== 'hash' && typeof query[k] === 'string' && query[k] !== '')
     .sort()
@@ -266,14 +237,12 @@ export function verifyTelegramWidget(query, token = process.env.TELEGRAM_BOT_TOK
   }
 }
 
-// Вход через виджет: по telegram_id, иначе новый аккаунт (номер потом подтверждается через бота)
 export function userFromTelegram(t) {
   const found = db.prepare('select id from users where telegram_id = ?').get(t.id)
   if (found) return { uid: found.id }
   return { uid: createUser({ name: t.name.slice(0, 100), email: telegramEmail(t.id), telegram: t.id }), created: true }
 }
 
-// Имя бота для виджета: берём у Telegram по токену один раз (getMe), отдельная переменная не нужна
 let bot = null
 export const botInfo = () => bot
 export async function loadBotInfo(opts) {
@@ -283,18 +252,14 @@ export async function loadBotInfo(opts) {
   return bot
 }
 
-// ---------- подтверждение номера через бота ----------
-// Профиль → POST /api/auth/telegram/link → ссылка t.me/<бот>?start=<код>. Бот получает «/start <код>»,
-// просит поделиться контактом и сохраняет номер, только если контакт принадлежит самому отправителю
-const phoneCodes = new Map() // code -> { uid, exp }
-const awaitingContact = new Map() // telegram user id -> { uid, exp }
+const phoneCodes = new Map()
+const awaitingContact = new Map()
 export function issuePhoneLink(uid, purpose = 'phone') {
   sweep(phoneCodes)
-  const code = crypto.randomBytes(12).toString('base64url') // в /start можно до 64 символов [A-Za-z0-9_-]
+  const code = crypto.randomBytes(12).toString('base64url')
   phoneCodes.set(code, { uid, exp: Date.now() + 15 * 60_000, purpose })
   return bot ? `https://t.me/${bot.username}?start=${code}` : null
 }
-// Подключить уведомления в Telegram: та же ссылка, бот просто привязывает этот Telegram к аккаунту
 export const issueNotifyLink = (uid) => issuePhoneLink(uid, 'notify')
 
 const say = (chatId, text, extra = {}, opts) => callTelegram('sendMessage', { chat_id: chatId, text, ...extra }, opts)
@@ -307,12 +272,10 @@ const CONTACT_KEYBOARD = {
 }
 const NO_KEYBOARD = { reply_markup: { remove_keyboard: true } }
 
-// Личное сообщение боту. Возвращает, что сделали (для тестов и логов)
 export async function handlePrivateMessage(m, opts) {
   const from = m.from
   if (!from || from.is_bot) return 'skip'
   const tid = String(from.id)
-  // /stop: выключить уведомления в Telegram (включить снова можно в профиле)
   if (/^\/stop(?:@\w+)?\b/.test(m.text || '')) {
     const off = db.prepare('update users set tg_notify = 0 where telegram_id = ?').run(tid).changes
     await say(
@@ -370,7 +333,6 @@ export async function handlePrivateMessage(m, opts) {
       await say(m.chat.id, 'Сначала нажмите «Подтвердить номер через Telegram» в профиле на сайте.', NO_KEYBOARD, opts)
       return 'no-request'
     }
-    // Контакт должен быть свой, а не пересланный чужой
     if (String(m.contact.user_id) !== tid) {
       await say(m.chat.id, 'Нужен ваш собственный номер: нажмите кнопку «Поделиться номером».', CONTACT_KEYBOARD, opts)
       return 'foreign'
@@ -395,7 +357,6 @@ export async function handlePrivateMessage(m, opts) {
   return 'skip'
 }
 
-// Одноразовый код для фронта после редиректа: /auth#login=<code> -> POST /api/auth/exchange
 export function issueLoginCode(uid) {
   sweep(loginCodes)
   const code = crypto.randomBytes(18).toString('base64url')

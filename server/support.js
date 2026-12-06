@@ -1,7 +1,3 @@
-// Чат поддержки: пользователь пишет команде Gifto в приложении, сообщение уходит в Telegram-группу
-// (SUPPORT_CHAT_ID). Кто-то из команды отвечает в группе через Reply, бот получает ответ
-// long polling'ом (getUpdates), сохраняет его, кладёт уведомление в колокольчик и шлёт событие
-// support в /api/events. Long polling работает только в одном экземпляре сервера.
 import { db } from './db.js'
 import { publish } from './events.js'
 import { notify } from './lib.js'
@@ -9,7 +5,7 @@ import { callTelegram, forwardSupport } from './telegram.js'
 import { handlePrivateMessage } from './identity.js'
 
 const chatId = () => String(process.env.SUPPORT_CHAT_ID || '')
-const FRESH_MS = 60 * 60 * 1000 // страница и устройство в группе показываются, если пользователь молчал час
+const FRESH_MS = 60 * 60 * 1000
 
 export const supportOut = (m) => ({
   id: m.id,
@@ -23,13 +19,11 @@ export const supportOut = (m) => ({
 export const supportHistory = (uid) =>
   db.prepare('select * from support_messages where user_id = ? order by id').all(uid).map(supportOut)
 
-// Открыл чат поддержки: уведомления об ответах поддержки считаем прочитанными
 export function markSupportSeen(uid) {
   const r = db.prepare("update notifications set seen = 1 where user_id = ? and kind = 'support' and seen = 0").run(uid)
   return r.changes > 0
 }
 
-// Сообщение пользователя: сохранить, показать в других вкладках, переслать в группу
 export function userWrites(user, body, { page = '', userAgent = '' } = {}, telegramOpts) {
   const last = db
     .prepare('select created_at from support_messages where user_id = ? and from_staff = 0 order by id desc limit 1')
@@ -38,7 +32,6 @@ export function userWrites(user, body, { page = '', userAgent = '' } = {}, teleg
   const r = db.prepare('insert into support_messages (user_id, body) values (?,?)').run(user.id, body)
   const msg = db.prepare('select * from support_messages where id = ?').get(Number(r.lastInsertRowid))
   publish(user.id, { type: 'support', change: 'new' })
-  // Ответ пользователю не ждёт Telegram
   const sent = forwardSupport(
     { uid: user.id, name: user.name, email: user.email, body, page, userAgent, first },
     telegramOpts,
@@ -54,8 +47,6 @@ export function userWrites(user, body, { page = '', userAgent = '' } = {}, teleg
   return { msg: supportOut(msg), sent }
 }
 
-// Кому адресован Reply в группе: по сохранённой связке, иначе по метке #u<id> в тексте
-// или по старому формату «Обращение в поддержку #<id>» (до появления чата)
 function addressee(chat, reply) {
   const row = db
     .prepare('select user_id from support_tg where chat_id = ? and message_id = ?')
@@ -71,10 +62,8 @@ function addressee(chat, reply) {
 
 const preview = (s) => (s.length > 120 ? s.slice(0, 120) + '…' : s)
 
-// Обработать один апдейт Telegram. Возвращает то, что сделали (для тестов и логов)
 export async function handleUpdate(update, telegramOpts) {
   const m = update?.message
-  // Личка с ботом: подтверждение номера телефона (server/identity.js)
   if (m?.chat?.type === 'private') return handlePrivateMessage(m, telegramOpts)
   const chat = chatId()
   if (!m || !chat || String(m.chat?.id) !== chat) return 'skip'
@@ -106,7 +95,6 @@ export async function handleUpdate(update, telegramOpts) {
       body.slice(0, 5000),
       staff.slice(0, 100),
     )
-    // Ответ тоже связан с пользователем: можно продолжать цепочку Reply на любое сообщение
     db.prepare('insert or ignore into support_tg (chat_id, message_id, user_id) values (?,?,?)').run(
       chat,
       m.message_id,
@@ -115,7 +103,6 @@ export async function handleUpdate(update, telegramOpts) {
   })()
   notify(uid, null, 'Поддержка ответила: ' + preview(body), 'support', '/support')
   publish(uid, { type: 'support', change: 'new' })
-  // Отметка в группе, что ответ доставлен
   void callTelegram(
     'setMessageReaction',
     { chat_id: chat, message_id: m.message_id, reaction: [{ type: 'emoji', emoji: '👍' }] },
@@ -124,21 +111,18 @@ export async function handleUpdate(update, telegramOpts) {
   return 'delivered'
 }
 
-// ---------- long polling ----------
 const kvGet = (k) => db.prepare('select value from kv where key = ?').get(k)?.value
 const kvSet = (k, v) =>
   db.prepare('insert into kv (key, value) values (?,?) on conflict(key) do update set value = excluded.value').run(k, v)
 const wait = (ms) => new Promise((r) => setTimeout(r, ms).unref?.())
 
 let running = false
-let stopper = null // AbortController текущего getUpdates
+let stopper = null
 export function startSupportBot() {
-  // Бот слушает и группу поддержки, и личку (подтверждение номера), поэтому нужен только токен
   if (running || !process.env.TELEGRAM_BOT_TOKEN || process.env.TELEGRAM_POLLING === '0') return false
   running = true
   stopper = new AbortController()
   void (async () => {
-    // getUpdates не работает, пока у бота стоит webhook
     await callTelegram('deleteWebhook', {}, { quiet: true })
     let offset = Number(kvGet('tg_offset') || 0)
     let backoff = 2000
@@ -155,7 +139,6 @@ export function startSupportBot() {
       )
       if (!running) break
       if (!r.ok) {
-        // 409: ещё жив старый экземпляр при передеплое или бот запущен где-то ещё с тем же токеном
         if (r.status === 409) console.error('[support] getUpdates 409: этот бот уже опрашивается в другом месте')
         else if (r.status) console.error('[support] getUpdates', r.status, r.description || '')
         await wait(r.retryAfter ? r.retryAfter * 1000 : backoff)

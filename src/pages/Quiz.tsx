@@ -1,5 +1,4 @@
-import { useLanguage } from '../language'
-import { translate, locale, tr } from '../language'
+import { useLanguage, translate, tr } from '../language'
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api, type User } from '../api'
@@ -65,7 +64,6 @@ export default function Quiz() {
       setBusy(false)
     }
   }
-  // На первом шаге «Назад» уводит туда, откуда пришли: в профиль при редактировании, на главную после регистрации
   const back = () => (step > 0 ? setStep(step - 1) : editing ? nav('/wishlist') : finish())
   const next = () => (step < STEPS.length - 1 ? setStep(step + 1) : finish())
 
@@ -74,7 +72,6 @@ export default function Quiz() {
 
   return (
     <div className="screen">
-      {/* Та же шапка, что у вишлиста в профиле: круглая кнопка «Назад» на каждом шаге */}
       <Header
         titleKey="Мой вишлист"
         sub={tr(
@@ -130,7 +127,6 @@ export default function Quiz() {
           />
         ) : (
           <div className="stack">
-            {/* Два поля путали: первое — общее описание словами, второе — список подарков со ссылками */}
             <h2>{tr('Пожелания своими словами', 'Өз сөзіңізбен тілектер', 'Wishes in your own words')}</h2>
             <span className="muted small" style={{ marginTop: -6 }}>
               {tr(

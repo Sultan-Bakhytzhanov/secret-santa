@@ -77,6 +77,26 @@ import {
   closeAllStreams,
 } from './events.js'
 
+const LIMITS = {
+  wishNote: 5000,
+  wishItems: 20,
+  wishTitle: 200,
+  wishUrl: 2000,
+  message: 5000,
+  card: 600,
+  tagLength: 40,
+  tagCount: 40,
+  rosterRows: 200,
+  groupMembers: 50,
+  businessMin: 51,
+  businessMax: 200,
+  collectionMembers: 49,
+}
+const SHUTDOWN_TIMEOUT_MS = 5000
+
+const isMember = (gid, uid) =>
+  !!db.prepare('select 1 from memberships where group_id = ? and user_id = ?').get(gid, uid)
+
 const app = express()
 app.use((req, res, next) =>
   express.json({
@@ -84,13 +104,9 @@ app.use((req, res, next) =>
   })(req, res, next),
 )
 
-// Старые адреса, у которых в спецификации другой ответ, проверяют заголовок X-Api-Version: 4
-// и пропускают такой запрос дальше, к обработчику из spec.js. Без заголовка всё как раньше.
-const legacyOnly = (req, res, next) => (isV4(req) ? next('route') : next())
-// Тред group есть только в спецификации, старый фронт пользуется general
-const legacyChatOnly = (req, res, next) => (isV4(req) || req.params.kind === 'group' ? next('route') : next())
+const legacyOnly = (req, _res, next) => (isV4(req) ? next('route') : next())
+const legacyChatOnly = (req, _res, next) => (isV4(req) || req.params.kind === 'group' ? next('route') : next())
 
-// ---------- поток событий (SSE) ----------
 app.post('/api/events/ticket', auth, (req, res) => res.json({ ticket: issueTicket(req.user.id) }))
 app.get('/api/events', (req, res) => {
   const { ticket, token } = req.query || {}
@@ -102,8 +118,6 @@ app.get('/api/events', (req, res) => {
   subscribe(uid, req, res)
 })
 
-// Любое успешное изменение группы (жеребьёвка, статусы, участники, настройки) — событие group участникам.
-// Чаты шлют свои события message сами
 app.use((req, res, next) => {
   const m = req.method !== 'GET' && req.path.match(/^\/api\/groups\/(\d+)(\/[^/]+)?/)
   if (m && !['/chats', '/messages'].includes(m[2]))
@@ -113,8 +127,6 @@ app.use((req, res, next) => {
   next()
 })
 
-// Версия фронта: хеш собранного index.html (в нём имена файлов с хешами), меняется с каждым деплоем.
-// Открытая вкладка сравнивает её со своей и показывает плашку «Вышла новая версия»
 const appVersion = (() => {
   try {
     const html = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist', 'index.html'))
@@ -123,14 +135,12 @@ const appVersion = (() => {
     return 'dev'
   }
 })()
-app.get('/api/health', (req, res) =>
+app.get('/api/health', (_req, res) =>
   res.json({
     ok: true,
     version: appVersion,
     users: db.prepare('select count(*) as n from users').get().n,
-    // Фронт показывает кнопки демо-входа, пока на сервере включён SEED_DEMO=1
     demo: process.env.SEED_DEMO === '1',
-    // Какие способы входа включены: фронт показывает только их
     auth: {
       google: providerOn('google'),
       telegram: !!botInfo(),
@@ -141,10 +151,6 @@ app.get('/api/health', (req, res) =>
   }),
 )
 
-// ---------- вход ----------
-// Регистрация. Почта: проверяем, что у домена есть почтовый сервер. Если настроена отправка писем
-// (RESEND_API_KEY или BREVO_API_KEY + MAIL_FROM), аккаунт создаётся только после кода из письма:
-// ответ { pending: true, email }, затем POST /api/register/confirm { email, code }
 function createAccount(res, { name, phone, email, address, passHash, emailVerified }) {
   const info = db
     .prepare('insert into users (name, phone, email, address, pass_hash, email_verified) values (?,?,?,?,?,?)')
@@ -160,7 +166,6 @@ app.post('/api/register', (req, res) => {
     return bad(res, 'Заполните почту', 400, { field: 'email' })
   if (typeof password !== 'string' || password.length < 6)
     return bad(res, 'Пароль должен быть от 6 символов', 400, { field: 'password' })
-  // Новый фронт присылает повтор пароля. В спецификации v4 поля нет, там проверяем только если прислали
   if ((confirmPassword !== undefined || !isV4(req)) && confirmPassword !== password)
     return bad(res, 'Пароли не совпадают', 400, { field: 'confirmPassword' })
   if ((phone != null && typeof phone !== 'string') || (address != null && typeof address !== 'string'))
@@ -189,7 +194,6 @@ app.post('/api/register', (req, res) => {
     }
     res.json({ pending: true, email: account.email })
   }
-  // Без проверки почты и без писем всё синхронно (так работают тесты с подменённым express)
   if (!mxCheckEnabled() && !mailProvider()) return createAccount(res, account)
   finish().catch((e) => {
     console.error('[register]', e?.message || e)
@@ -206,7 +210,6 @@ app.post('/api/register/confirm', (req, res) => {
   createAccount(res, { ...a, emailVerified: true })
 })
 
-// ---------- вход через Google и Telegram (server/identity.js) ----------
 const authBack = (res, hash) => res.redirect(302, '/auth#' + new URLSearchParams(hash))
 app.get('/api/auth/:provider/start', (req, res) => {
   const name = req.params.provider
@@ -233,20 +236,17 @@ app.post('/api/auth/exchange', (req, res) => {
   if (!r) return bad(res, 'Ссылка для входа устарела, войдите ещё раз', 401)
   res.json({ token: r.token, user: publicUser(db.prepare('select * from users where id = ?').get(r.uid)) })
 })
-// Вход через Telegram Login Widget: Telegram возвращает сюда поля пользователя и подпись hash
 app.get('/api/auth/telegram/widget', (req, res) => {
   const t = verifyTelegramWidget(req.query || {})
   if (!t) return authBack(res, { authError: 'Не получилось войти через Telegram. Попробуйте ещё раз.' })
   authBack(res, { login: issueLoginCode(userFromTelegram(t).uid) })
 })
-// Подтвердить номер: ссылка на бота с одноразовым кодом, дальше бот просит поделиться контактом
 app.post('/api/auth/telegram/link', auth, (req, res) => {
   const url = issuePhoneLink(req.user.id)
   if (!url) return bad(res, 'Бот Telegram не настроен', 503)
   res.json({ url })
 })
 
-// Уведомления в Telegram для тех, кто вошёл по почте: ссылка на бота, бот привязывает этот Telegram
 app.post('/api/telegram/notify-link', auth, (req, res) => {
   const url = issueNotifyLink(req.user.id)
   if (!url) return bad(res, 'Бот Telegram не настроен', 503)
@@ -256,7 +256,6 @@ app.post('/api/telegram/notify-link', auth, (req, res) => {
 app.post('/api/login', (req, res) => {
   const { email, password } = req.body || {}
   const u = db.prepare('select * from users where email = ?').get(typeof email === 'string' ? email.trim() : '')
-  // У аккаунтов из Google и Telegram пароля нет (pass_hash пустой): по паролю в них не войти
   if (!u || !u.pass_hash || !bcrypt.compareSync(typeof password === 'string' ? password : '', u.pass_hash))
     return bad(res, 'Неверная почта или пароль')
   const token = newToken()
@@ -269,14 +268,12 @@ app.post('/api/logout', auth, (req, res) => {
   res.json({ ok: true })
 })
 
-// ---------- профиль ----------
 app.get('/api/me', auth, (req, res) => res.json(publicUser(req.user)))
 
 const validAvatar = (v) =>
   typeof v === 'string' &&
   (AVATARS.includes(v) ||
     AVATARS_V4.includes(v) ||
-    // своя картинка из ночной доработки: JPEG в base64, проверяем начало файла
     (v.length <= 150000 &&
       /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(v) &&
       Buffer.from(v.split(',')[1], 'base64')
@@ -284,22 +281,22 @@ const validAvatar = (v) =>
         .equals(Buffer.from([255, 216, 255]))))
 const validUrl = (u) => u === '' || /^https?:\/\/[^\s]+$/i.test(u)
 
-// Категории вишлиста: коды (books, tech…) и свои категории текстом. Без пустых и повторов, до 40 штук по 40 символов
-const tagList = (list) => [
-  ...new Set(
-    list
-      .filter((x) => typeof x === 'string')
-      .map((x) => x.replace(/\s+/g, ' ').trim().slice(0, 40))
-      .filter(Boolean),
-  ),
-].slice(0, 40)
+const tagList = (list) =>
+  [
+    ...new Set(
+      list
+        .filter((x) => typeof x === 'string')
+        .map((x) => x.replace(/\s+/g, ' ').trim().slice(0, LIMITS.tagLength))
+        .filter(Boolean),
+    ),
+  ].slice(0, LIMITS.tagCount)
 app.patch('/api/me', auth, (req, res) => {
   const u = req.user
   const b = req.body || {}
   if (b.name !== undefined && (typeof b.name !== 'string' || !b.name.trim()))
     return bad(res, 'Имя не может быть пустым', 400, { field: 'name' })
-  if (b.wishNote !== undefined && (typeof b.wishNote !== 'string' || b.wishNote.length > 5000))
-    return bad(res, 'Комментарий: до 5000 символов', 400, { field: 'wishNote' })
+  if (b.wishNote !== undefined && (typeof b.wishNote !== 'string' || b.wishNote.length > LIMITS.wishNote))
+    return bad(res, `Комментарий: до ${LIMITS.wishNote} символов`, 400, { field: 'wishNote' })
   if (b.dontGift !== undefined && (typeof b.dontGift !== 'string' || b.dontGift.length > 500))
     return bad(res, '«Что не дарить»: до 500 символов', 400, { field: 'dontGift' })
   if (
@@ -309,18 +306,17 @@ app.patch('/api/me', auth, (req, res) => {
       ['clothes', 'shoes', 'ring'].some((k) => typeof b.sizes[k] !== 'string' || b.sizes[k].length > 20))
   )
     return bad(res, 'Размеры: clothes, shoes, ring строками до 20 символов', 400, { field: 'sizes' })
-  // Старый способ задать вишлист целиком (текущий фронт). Новый способ: /api/wishlist
   if (
     b.wishItems !== undefined &&
     (!Array.isArray(b.wishItems) ||
-      b.wishItems.length > 20 ||
+      b.wishItems.length > LIMITS.wishItems ||
       b.wishItems.some(
         (x) =>
           typeof x?.title !== 'string' ||
           !x.title.trim() ||
-          x.title.length > 200 ||
+          x.title.length > LIMITS.wishTitle ||
           typeof x.url !== 'string' ||
-          x.url.length > 2000 ||
+          x.url.length > LIMITS.wishUrl ||
           !validUrl(x.url) ||
           (x.comment !== undefined && (typeof x.comment !== 'string' || x.comment.length > 2000)),
       ))
@@ -347,7 +343,6 @@ app.patch('/api/me', auth, (req, res) => {
     quiz_done: b.quizDone ? 1 : u.quiz_done,
     dont_gift: b.dontGift ?? u.dont_gift,
     sizes: b.sizes === undefined ? u.sizes : JSON.stringify(sizesOf({ sizes: JSON.stringify(b.sizes) })),
-    // Новый номер не подтверждён, пока его не подтвердят через Telegram
     phone_verified: phoneChanged ? 0 : u.phone_verified,
     tg_notify: b.tgNotify === undefined ? u.tg_notify : b.tgNotify ? 1 : 0,
   }
@@ -366,15 +361,13 @@ app.patch('/api/me', auth, (req, res) => {
   res.json(publicUser(db.prepare('select * from users where id = ?').get(u.id)))
 })
 
-// All destructive membership changes run inside one transaction.
 function deleteRoom(g) {
   for (const uid of memberIds(g.id)) notify(uid, null, `Группа «${g.name}» удалена`, 'group_deleted', '/')
-  groupChanged(g.id) // пока участники ещё в базе: их открытые экраны обновятся
+  groupChanged(g.id)
   db.prepare('delete from groups where id=?').run(g.id)
   for (const prefix of ['autodraw-few', 'autodraw-fail', 'soon'])
     db.prepare('delete from scheduler_log where key like ?').run(`${prefix}:${g.id}:%`)
 }
-// Выйти из группы можно только до жеребьёвки. После неё участника убирает организатор через перезапуск
 function leaveRoom(g, uid) {
   const remaining = memberIds(g.id).filter((id) => id !== uid)
   if (!remaining.length) {
@@ -402,7 +395,6 @@ function leaveRoom(g, uid) {
   )
 }
 app.delete('/api/me', auth, (req, res) => {
-  // После жеребьёвки удалить аккаунт нельзя: это сломало бы пары у остальных (решение Di)
   const drawn = db
     .prepare(
       `select g.name from groups g join assignments a on a.group_id = g.id
@@ -412,7 +404,6 @@ app.delete('/api/me', auth, (req, res) => {
   if (drawn) return bad(res, `Нельзя удалить аккаунт: в группе «${drawn.name}» уже прошла жеребьёвка`, 409)
   db.transaction(() => {
     const uid = req.user.id
-    // До жеребьёвки выходим из групп как обычно: роль организатора переходит другому, пустая группа удаляется
     const rooms = db
       .prepare('select g.* from groups g join memberships m on m.group_id=g.id where m.user_id=?')
       .all(uid)
@@ -423,7 +414,6 @@ app.delete('/api/me', auth, (req, res) => {
   res.json({ ok: true })
 })
 
-// ---------- группы ----------
 app.get('/api/groups', auth, (req, res) => {
   const rows = db
     .prepare(
@@ -440,7 +430,7 @@ app.get('/api/groups', auth, (req, res) => {
       const r = recipientOf.get(g.id, req.user.id)
       return {
         ...groupOut(g, req.user.id, isV4(req)),
-        recipientName: r?.name ?? null, // старое поле текущего фронта
+        recipientName: r?.name ?? null,
         myRecipient: r ? { name: r.name, avatar: r.avatar } : null,
       }
     }),
@@ -452,10 +442,9 @@ app.post('/api/groups', auth, (req, res) => {
   if (check.error) return bad(res, check.error, 400, { field: check.field })
   const v = check.values
   const corporate = req.body?.corporate === true
-  // Обычная группа до 50 человек, больше только в Gifto Business (51–200)
-  const capacity = corporate ? req.body.capacity : 50
-  if (corporate && (!Number.isInteger(capacity) || capacity < 51 || capacity > 200))
-    return bad(res, 'Лимит от 51 до 200 участников')
+  const capacity = corporate ? req.body.capacity : LIMITS.groupMembers
+  if (corporate && (!Number.isInteger(capacity) || capacity < LIMITS.businessMin || capacity > LIMITS.businessMax))
+    return bad(res, `Лимит от ${LIMITS.businessMin} до ${LIMITS.businessMax} участников`)
   if (corporate && !businessActive(req.user.id)) return bad(res, 'Требуется Gifto Business', 403)
   let code
   do code = newCode()
@@ -482,7 +471,7 @@ app.get('/api/groups/code/:code', auth, (req, res) => {
     )
     .get(req.params.code.trim().toUpperCase())
   if (!g) return bad(res, 'Группа с таким кодом не найдена', 404)
-  const already = !!db.prepare('select 1 from memberships where group_id = ? and user_id = ?').get(g.id, req.user.id)
+  const already = isMember(g.id, req.user.id)
   res.json({ ...groupOut(g, req.user.id, isV4(req)), already })
 })
 
@@ -490,8 +479,7 @@ app.post('/api/groups/join', auth, (req, res) => {
   const code = typeof req.body?.code === 'string' ? req.body.code.trim().toUpperCase() : ''
   const g = db.prepare('select * from groups where code = ?').get(code)
   if (!g) return bad(res, 'Группа с таким кодом не найдена', 404)
-  if (db.prepare('select 1 from memberships where group_id = ? and user_id = ?').get(g.id, req.user.id))
-    return res.json({ id: g.id })
+  if (isMember(g.id, req.user.id)) return res.json({ id: g.id })
   if (db.prepare('select 1 from removed_members where group_id = ? and user_id = ?').get(g.id, req.user.id))
     return bad(res, 'Организатор исключил вас из этой группы', 403)
   if (g.status !== 'open') return bad(res, 'В этой группе жеребьёвка уже прошла', 409)
@@ -541,8 +529,8 @@ app.post('/api/groups/:id/import', auth, groupAccess, organizer, corporateRoster
   const g = req.group,
     rows = req.body?.rows
   if (g.status !== 'open') return bad(res, 'Импорт доступен до жеребьёвки', 409)
-  if (!Array.isArray(rows) || !rows.length || rows.length > 200)
-    return bad(res, 'Список должен содержать от 1 до 200 строк')
+  if (!Array.isArray(rows) || !rows.length || rows.length > LIMITS.rosterRows)
+    return bad(res, `Список должен содержать от 1 до ${LIMITS.rosterRows} строк`)
   const entries = new Map()
   for (const row of rows) {
     if (
@@ -584,7 +572,6 @@ app.delete('/api/groups/:id/import/:iid', auth, groupAccess, organizer, corporat
   res.json(rosterRows(req.group.id))
 })
 
-// Старый ответ группы: progress числом, purchased, exclusions парами. Новый в spec.js
 app.get('/api/groups/:id', auth, legacyOnly, groupAccess, (req, res) => {
   const g = req.group
   const members = db
@@ -596,7 +583,6 @@ app.get('/api/groups/:id', auth, legacyOnly, groupAccess, (req, res) => {
     .map((m) => ({ id: m.id, name: m.name, avatar: m.avatar, quizDone: !!m.quiz_done }))
   let recipient = null
   if (g.status === 'drawn') {
-    // Получателя видит только даритель: запрос идёт строго по giver_id = текущий пользователь
     const r = db
       .prepare(
         `select u.* from assignments a join users u on u.id = a.receiver_id
@@ -623,7 +609,6 @@ app.get('/api/groups/:id', auth, legacyOnly, groupAccess, (req, res) => {
     .get(g.id, req.user.id)
   const receivedCount = db.prepare('select sum(received) as n from memberships where group_id = ?').get(g.id).n || 0
   const exchangeOpen = exchangeStarted(g)
-  // Дарителя видно, только если получатель отметил подарок и даритель сам согласился раскрыться
   const santa =
     exchangeOpen && own.received
       ? db
@@ -650,8 +635,6 @@ app.get('/api/groups/:id', auth, legacyOnly, groupAccess, (req, res) => {
     groupRevealed: !!g.revealed_at,
     exchangeOpen,
     santa: santa || null,
-    // Открытка: даритель видит свою, получатель видит открытку от Санты с дня вручения.
-    // Имя автора только там же, где раскрыт Санта (santa выше) или раскрыта вся группа
     myCard: recipient ? cardFromGiver(g.id, req.user.id) || null : null,
     santaCard: (() => {
       if (!exchangeOpen) return null
@@ -671,7 +654,6 @@ app.get('/api/groups/:id', auth, legacyOnly, groupAccess, (req, res) => {
   })
 })
 
-// Открытка получателю от Тайного Санты. Пишет только даритель после жеребьёвки; до 600 символов
 app.put('/api/groups/:id/card', auth, groupAccess, (req, res) => {
   const g = req.group
   if (g.status !== 'drawn') return bad(res, 'Открытку можно написать после жеребьёвки', 409)
@@ -679,14 +661,13 @@ app.put('/api/groups/:id/card', auth, groupAccess, (req, res) => {
   if (!a) return bad(res, 'Получатель не найден', 404)
   const body = typeof req.body?.body === 'string' ? req.body.body.replace(/\r\n/g, '\n').trim() : ''
   if (!body) return bad(res, 'Напишите пожелание', 400, { field: 'body' })
-  if (body.length > 600) return bad(res, 'Открытка до 600 символов', 400, { field: 'body' })
+  if (body.length > LIMITS.card) return bad(res, `Открытка до ${LIMITS.card} символов`, 400, { field: 'body' })
   const design = CARD_DESIGNS.includes(req.body?.design) ? req.body.design : 'snow'
   db.prepare(
     `insert into santa_cards (group_id, giver_id, receiver_id, body, design) values (?,?,?,?,?)
      on conflict(group_id, giver_id) do update set receiver_id = excluded.receiver_id, body = excluded.body,
        design = excluded.design, updated_at = datetime('now')`,
   ).run(g.id, req.user.id, a.receiver_id, body, design)
-  // Написана уже в день вручения: получатель узнаёт сразу
   if (exchangeStarted(g)) notifyCard(g, a.receiver_id)
   res.json({ body, design })
 })
@@ -695,7 +676,6 @@ app.delete('/api/groups/:id/card', auth, groupAccess, (req, res) => {
   res.json({ ok: true })
 })
 
-// Один обработчик для старого и нового фронта: старый смотрит только на текст ошибки
 app.post('/api/groups/:id/draw', auth, groupAccess, (req, res) => {
   const g = req.group
   if (g.organizer_id !== req.user.id) return bad(res, 'Жеребьёвку проводит только организатор', 403)
@@ -708,7 +688,6 @@ app.post('/api/groups/:id/draw', auth, groupAccess, (req, res) => {
   res.json({ ok: true })
 })
 
-// Отмена жеребьёвки (старый фронт). В спецификации вместо неё POST /redraw
 app.post('/api/groups/:id/reset', auth, groupAccess, organizer, (req, res) => {
   const g = req.group
   if (g.status !== 'drawn' || g.revealed_at) return bad(res, 'Жеребьёвка ещё не проведена', 409)
@@ -731,8 +710,7 @@ app.delete('/api/groups/:id/members/:uid', auth, groupAccess, organizer, (req, r
   const u = Number(req.params.uid)
   if (u === req.user.id) return bad(res, 'Нельзя исключить себя')
   if (g.status !== 'open') return bad(res, 'После жеребьёвки участника убирают через перезапуск жеребьёвки', 409)
-  if (!db.prepare('select 1 from memberships where group_id = ? and user_id = ?').get(g.id, u))
-    return bad(res, 'Участник не найден', 404)
+  if (!isMember(g.id, u)) return bad(res, 'Участник не найден', 404)
   db.transaction(() => removeMember(g, u))()
   res.json({ ok: true })
 })
@@ -750,11 +728,8 @@ function removeMember(g, u) {
   groupChanged(g.id, [u])
 }
 
-// Старый способ отметить «куплен». В спецификации POST /status
-// День вручения по календарю Алматы (UTC+5)
 const exchangeStarted = (g) => g.status === 'drawn' && !!g.exchange_date && g.exchange_date <= almatyNow().date
 
-// Получил подарок / согласен раскрыться получателю. Меняется одно поле за запрос
 app.patch('/api/groups/:id/exchange', auth, groupAccess, (req, res) => {
   const g = req.group
   const b = req.body || {}
@@ -784,7 +759,6 @@ app.patch('/api/groups/:id/progress', auth, groupAccess, (req, res) => {
   res.json({ ok: true })
 })
 
-// ---------- старые чаты: general, recipient, santa. Новые в spec.js (thread group и заголовок v4) ----------
 function legacyChat(req, res, next) {
   const k = req.params.kind
   if (k === 'general' || k === 'group') {
@@ -865,7 +839,6 @@ app.post('/api/groups/:id/chats/:kind', auth, legacyChatOnly, groupAccess, legac
   chatChanged(req.group.id, req.giver, 'new')
   res.json({ ok: true })
 })
-// Поставить или снять реакцию (повторное нажатие снимает). Сообщение должно быть из этого же чата
 app.post('/api/groups/:id/chats/:kind/:mid/reactions', auth, groupAccess, legacyChat, (req, res) => {
   const emoji = req.body?.emoji
   if (!REACTIONS.includes(emoji)) return bad(res, 'Такой реакции нет', 400, { field: 'emoji' })
@@ -883,7 +856,6 @@ app.post('/api/groups/:id/chats/:kind/:mid/reactions', auth, groupAccess, legacy
   res.json({ reactions: reactionsFor([mid], req.user.id)[mid] || [] })
 })
 
-// Удалить своё сообщение. В чате пары отправитель не хранится, своё = своё направление
 app.delete('/api/groups/:id/chats/:kind/:mid', auth, groupAccess, legacyChat, (req, res) => {
   const mid = Number(req.params.mid)
   const r =
@@ -906,7 +878,6 @@ app.delete('/api/groups/:id/messages/:mid', auth, groupAccess, organizer, (req, 
   res.json({ ok: true })
 })
 
-// ---------- уведомления (старый ответ массивом; новый в spec.js) ----------
 app.get('/api/notifications', auth, legacyOnly, (req, res) =>
   res.json(
     db
@@ -934,13 +905,11 @@ app.delete('/api/notifications/:nid', auth, (req, res) => {
   res.json({ ok: true })
 })
 
-// ---------- эльф: 6 вопросов в минуту; с groupId видит только вишлист своего получателя ----------
 const elfLimits = new Map()
-app.get('/api/elf', auth, (req, res) => res.json({ mode: process.env.ANTHROPIC_API_KEY ? 'ai' : 'local' }))
+app.get('/api/elf', auth, (_req, res) => res.json({ mode: process.env.ANTHROPIC_API_KEY ? 'ai' : 'local' }))
 app.post('/api/elf', auth, async (req, res) => {
   const history = req.body?.history
   if (!validHistory(history)) return bad(res, 'Некорректная история диалога')
-  // groupId: «Идеи для моего получателя» — эльф видит вишлист того, кому я дарю в этой группе
   let recipient = null
   if (req.body?.groupId !== undefined) {
     const w = recipientWishlist(Number(req.body.groupId), req.user.id)
@@ -963,12 +932,11 @@ app.post('/api/elf', auth, async (req, res) => {
   }
 })
 
-// ---------- поддержка: чат с командой Gifto (server/support.js) ----------
-const supportSent = new Map() // uid -> отметки времени, чтобы не залить группу Telegram
+const supportSent = new Map()
 function supportWrite(req, res) {
   const b = req.body?.body
-  if (typeof b !== 'string' || !b.trim() || b.length > 5000) {
-    bad(res, 'Введите сообщение до 5000 символов')
+  if (typeof b !== 'string' || !b.trim() || b.length > LIMITS.message) {
+    bad(res, `Введите сообщение до ${LIMITS.message} символов`)
     return null
   }
   const now = Date.now()
@@ -992,7 +960,6 @@ app.post('/api/support/messages', auth, (req, res) => {
   const m = supportWrite(req, res)
   if (m) res.status(201).json(m)
 })
-// Старые адреса формы обращений: работают поверх той же переписки
 app.post('/api/support', auth, (req, res) => {
   const m = supportWrite(req, res)
   if (m) res.json({ id: m.id })
@@ -1006,7 +973,6 @@ app.get('/api/support', auth, (req, res) =>
   ),
 )
 
-// ---------- адреса из спецификации v4 ----------
 function businessActive(uid) {
   return (db.prepare('select expires from business_plans where user_id=?').get(uid)?.expires || 0) > Date.now()
 }
@@ -1088,7 +1054,12 @@ app.post('/api/collections/join', auth, (req, res) => {
   if (!c) return bad(res, 'Складчина не найдена', 404)
   const people = db.prepare('select * from contributions where collection_id=? order by user_id').all(c.id)
   if (people.some((p) => p.user_id === req.user.id)) return res.json({ id: c.id })
-  if (c.closed || people.length >= 49 || people.length >= c.target || people.some((p) => p.state !== 'none'))
+  if (
+    c.closed ||
+    people.length >= LIMITS.collectionMembers ||
+    people.length >= c.target ||
+    people.some((p) => p.state !== 'none')
+  )
     return bad(res, 'Сбор закрыт для новых участников', 409)
   db.transaction(() => {
     db.prepare('insert into contributions(collection_id,user_id,amount) values(?,?,0)').run(c.id, req.user.id)
@@ -1169,7 +1140,6 @@ app.get('/api/groups/:id/moments', auth, groupAccess, memoriesOpen, (req, res) =
     })),
   )
 })
-// Фото отдельно от ленты: список постов остаётся лёгким, картинка грузится один раз
 app.get('/api/groups/:id/moments/:pid/photo', auth, groupAccess, memoriesOpen, postAccess, (req, res) => {
   if (!req.post.photo) return bad(res, 'У публикации нет фото', 404)
   res.json({ photo: req.post.photo })
@@ -1228,22 +1198,19 @@ app.put('/api/groups/:id/moments/:pid/reaction', auth, groupAccess, memoriesOpen
 
 registerSpecRoutes(app, { removeMember })
 
-app.use('/api', (req, res) => bad(res, 'Такого адреса в API нет', 404))
+app.use('/api', (_req, res) => bad(res, 'Такого адреса в API нет', 404))
 
-// Продакшен: тот же сервер отдаёт собранный фронт из dist (npm run build). В разработке фронт отдаёт Vite
 const dist = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist')
 if (fs.existsSync(path.join(dist, 'index.html'))) {
-  // Service worker и манифест всегда свежие: иначе телефон держал бы старую версию приложения до часа
   app.get(['/sw.js', '/manifest.webmanifest'], (req, res, next) => {
     res.set('Cache-Control', 'no-cache')
     if (req.path === '/manifest.webmanifest') res.type('application/manifest+json')
     next()
   })
   app.use(express.static(dist, { index: false, maxAge: '1h' }))
-  // Любой другой адрес (/g/1, /profile…) открывает приложение, маршрут разбирает React Router
-  app.get('*', (req, res) => res.set('Cache-Control', 'no-cache').sendFile(path.join(dist, 'index.html')))
+  app.get('*', (_req, res) => res.set('Cache-Control', 'no-cache').sendFile(path.join(dist, 'index.html')))
 }
-app.use((err, req, res, next) => {
+app.use((err, _req, res, _next) => {
   if (err.type === 'entity.parse.failed') return bad(res, 'Тело запроса не JSON', 400)
   if (err.type === 'entity.too.large') return bad(res, 'Слишком большой запрос', 400)
   if (err.status && err.status < 500) return bad(res, err.message, err.status)
@@ -1252,10 +1219,8 @@ app.use((err, req, res, next) => {
 })
 
 const PORT = process.env.PORT || 3001
-// Railway (и любой хостинг) задаёт PORT и ждёт сервер на всех интерфейсах. Локально без PORT — только 127.0.0.1
 const HOST = process.env.HOST || (process.env.PORT ? '0.0.0.0' : '127.0.0.1')
 
-// SEED_DEMO=1: добавить демо-аккаунты и группу DEMO26, если их ещё нет. Остальные данные не трогаем
 if (process.env.SEED_DEMO === '1') insertDemo()
 
 const server = app.listen(PORT, HOST, () => {
@@ -1265,16 +1230,12 @@ const server = app.listen(PORT, HOST, () => {
   void loadBotInfo()
 })
 
-// Корректная остановка. При каждом деплое Railway шлёт старому контейнеру SIGTERM.
-// Без обработчика Node умирает по сигналу (код 143), и Railway пишет «Deploy Crashed».
-// Останавливаем бота, закрываем SSE и HTTP, закрываем базу и выходим с кодом 0
 let stopping = false
 function shutdown(signal) {
   if (stopping) return
   stopping = true
   console.log(`[server] ${signal}: останавливаюсь`)
   stopSupportBot()
-  // Уведомления, которые ждали склейки, отправляем сразу, иначе они пропадут
   const flushing = flushAll().catch(() => {})
   closeAllStreams()
   const finish = () => {
@@ -1283,8 +1244,7 @@ function shutdown(signal) {
     } catch {}
     process.exit(0)
   }
-  // Запросы в работе получают до 5 секунд, потом выходим всё равно
-  setTimeout(finish, 5000).unref()
+  setTimeout(finish, SHUTDOWN_TIMEOUT_MS).unref()
   const closed = new Promise((r) => server.close(r))
   server.closeIdleConnections?.()
   Promise.all([flushing, closed]).then(finish)

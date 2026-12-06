@@ -15,9 +15,6 @@ export type Season =
   | 'children'
   | 'knowledge'
   | 'independence'
-// Календарь праздников по стране пользователя. Страну определяем по часовому поясу браузера,
-// без запроса геолокации; неизвестный пояс получает международный набор, а даты считаются в его поясе.
-// Без параметров всё считается по Казахстану (Asia/Almaty), как раньше
 export type Region = 'KZ' | 'RU' | 'UZ' | 'KG' | 'INTL'
 const RU_ZONES =
   /^(Europe\/(Moscow|Kaliningrad|Samara|Volgograd|Saratov|Ulyanovsk|Astrakhan|Kirov)|Asia\/(Yekaterinburg|Omsk|Novosibirsk|Barnaul|Tomsk|Novokuznetsk|Krasnoyarsk|Irkutsk|Chita|Yakutsk|Khandyga|Vladivostok|Ust-Nera|Magadan|Sakhalin|Srednekolymsk|Kamchatka|Anadyr))$/
@@ -75,17 +72,13 @@ export function seasonFor(now: Date = new Date(), place: CalendarPlace = KZ_PLAC
   return 'autumn'
 }
 
-// Count calendar days in the same timezone as seasonal styling.
 export function daysToNewYear(now: Date = new Date(), place: CalendarPlace = KZ_PLACE): number {
   const { year, month, day } = dateParts(now, place.timeZone)
   if (month === 1 && day === 1) return 0
   return (Date.UTC(year + 1, 0, 1) - Date.UTC(year, month - 1, day)) / 86400000
 }
 
-// Each holiday owns its visual season throughout the countdown and greeting.
-// All dates repeat annually; Na uryz has a three-day greeting window.
 export const holidays = [
-  // Новый год считаем весь декабрь, как было на главной до v17. Остальные праздники за 4 дня
   { id: 'newYear', season: 'winter', month: 1, day: 1, duration: 1, countdown: 31 },
   { id: 'valentine', season: 'valentine', month: 2, day: 14, duration: 1 },
   { id: 'women', season: 'spring', month: 3, day: 8, duration: 1 },
@@ -101,9 +94,7 @@ export const holidays = [
 export type HolidayId = (typeof holidays)[number]['id']
 type Holiday = { id: HolidayId; season: Season; month: number; day: number; duration: number; countdown?: number }
 const pick = (...ids: HolidayId[]) => holidays.filter((h) => ids.includes(h.id)) as readonly Holiday[]
-// Какие праздники есть в стране. День независимости у Узбекистана 1 сентября, у Кыргызстана 31 августа
 const REGION_HOLIDAYS: Record<Region, readonly Holiday[]> = {
-  // Решение Di 2026-12-06: без Дня столицы, а декабрь целиком отдан Новому году (без Дня Независимости 16 декабря)
   KZ: pick('newYear', 'valentine', 'women', 'nauryz', 'unity', 'republic', 'halloween', 'children', 'knowledge'),
   RU: pick('newYear', 'valentine', 'women', 'children', 'knowledge', 'halloween'),
   UZ: [
@@ -124,7 +115,6 @@ export type HomeOccasion =
 export function homeOccasion(now: Date = new Date(), place: CalendarPlace = KZ_PLACE): HomeOccasion {
   const { year, month, day } = dateParts(now, place.timeZone)
   const today = Date.UTC(year, month - 1, day)
-  // Сначала поздравление, если праздник сегодня; иначе отсчёт до ближайшего праздника в его окне
   let next: { kind: 'countdown'; holiday: HolidayId; days: number } | null = null
   for (const h of holidaysFor(place.region)) {
     const window = h.countdown ?? 4

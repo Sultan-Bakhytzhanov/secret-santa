@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react'
 import { tr } from '../language'
 
-// Плашка «Вышла новая версия»: запоминаем версию сервера при открытии вкладки и раз в 2 минуты
-// (и при возвращении на вкладку) сверяем её с /api/health. После деплоя версия меняется
 const CHECK_MS = 2 * 60 * 1000
 async function serverVersion(): Promise<string | null> {
   try {

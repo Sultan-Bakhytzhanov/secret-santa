@@ -1,5 +1,4 @@
-import { useLanguage } from '../language'
-import { translate, locale, tr } from '../language'
+import { useLanguage, translate, tr } from '../language'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { api, fmtDate, fmtMoney, type Group } from '../api'

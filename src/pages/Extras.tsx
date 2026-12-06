@@ -1,5 +1,4 @@
-import { useLanguage } from '../language'
-import { translate, locale } from '../language'
+import { useLanguage, translate, locale } from '../language'
 import { useEffect, useState, useRef } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../api'
@@ -150,8 +149,6 @@ export function Notifications() {
     </div>
   )
 }
-// Чат поддержки с командой Gifto. Сообщения уходят в Telegram-группу команды,
-// ответы приходят сюда и в колокольчик сразу через /api/events
 const stamp = (s: string) => new Date(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(s) ? s.replace(' ', 'T') + 'Z' : s)
 const supportDay = (s: string) => stamp(s).toLocaleDateString(locale(), { day: 'numeric', month: 'long' })
 const supportTime = (s: string) => stamp(s).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
@@ -180,7 +177,6 @@ export function Support() {
   useServerEvents((e) => {
     if (e.type === 'support') load()
   })
-  // Новое сообщение: прокрутить вниз, если пользователь и так был внизу
   useEffect(() => {
     if (list.length !== count.current && (nearBottom.current || count.current === 0)) {
       const el = scroll.current
@@ -189,7 +185,6 @@ export function Support() {
     count.current = list.length
   }, [list])
   useEffect(() => autoGrow(input.current), [text])
-  // Открыли чат поддержки: поле ввода сразу активно
   useEffect(() => {
     requestAnimationFrame(() => input.current?.focus({ preventScroll: true }))
   }, [])

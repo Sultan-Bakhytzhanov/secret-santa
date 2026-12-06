@@ -1,6 +1,4 @@
-import { useLanguage } from '../language'
-import { translate, locale } from '../language'
-import { tr } from '../language'
+import { useLanguage, translate, tr } from '../language'
 import { NavLink, useLocation } from 'react-router-dom'
 import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react'
 import { rememberTab, tabIndex, takeLastTab } from './motion'
@@ -16,7 +14,6 @@ const C = {
   ink: '#1A1A17',
 }
 
-// Векторные праздничные аватары: единая палитра и силуэты, читаемые в 28–76 px.
 const AV: Record<string, [string, ReactNode]> = {
   tree: [
     C.pine,
@@ -149,7 +146,6 @@ export function Initial({ text, id = 0, size = 48 }: { text: string; id?: number
   )
 }
 
-// Свои иконки: квадратные концы линий, острые углы
 export function Icon({ d, size = 22, w = 2.2 }: { d: string; size?: number; w?: number }) {
   useLanguage()
 
@@ -195,7 +191,6 @@ export const ICONS = {
 export function TabBar() {
   useLanguage()
   const current = tabIndex(useLocation().pathname)
-  // Подсветка вкладки переезжает с прошлой вкладки на новую (меню перерисовывается вместе со страницей)
   const [shift] = useState(() => {
     const prev = takeLastTab()
     return prev >= 0 && current >= 0 ? prev - current : 0
@@ -228,7 +223,6 @@ export function TabBar() {
   )
 }
 
-// Вязаная полоса: ёлки между клетчатыми рядами или зигзаг
 export function Knit({ kind = 'trees', bg = C.pine }: { kind?: 'trees' | 'zigzag'; bg?: string }) {
   useLanguage()
 

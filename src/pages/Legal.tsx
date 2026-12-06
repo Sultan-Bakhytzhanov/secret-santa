@@ -4,8 +4,6 @@ import type { ReactNode } from 'react'
 import { useUser } from '../App'
 import { Header } from '../components/ui'
 
-// Публичные страницы /privacy и /terms: открываются без входа, ссылки на них внизу экрана входа
-// и в настройках входа через Google. Текст описывает то, что приложение делает на самом деле.
 const UPDATED = '5 декабря 2026'
 
 function LegalPage({ title, children }: { title: string; children: ReactNode }) {

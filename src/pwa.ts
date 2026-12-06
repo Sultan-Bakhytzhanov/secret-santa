@@ -1,7 +1,5 @@
 import { useEffect, useState } from 'react'
 
-// Установка Gifto как приложения (PWA). Android и Chrome присылают beforeinstallprompt: сохраняем его
-// и показываем свою кнопку. На iPhone такого события нет, там подсказка «Поделиться → На экран Домой»
 type InstallPrompt = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }
 let deferred: InstallPrompt | null = null
 const listeners = new Set<() => void>()
@@ -17,7 +15,6 @@ export function setupPwa() {
     deferred = null
     emit()
   })
-  // В разработке (Vite) service worker не нужен: он мешал бы горячей перезагрузке
   if ('serviceWorker' in navigator && import.meta.env.PROD)
     window.addEventListener('load', () => void navigator.serviceWorker.register('/sw.js').catch(() => {}))
 }
@@ -26,10 +23,8 @@ export const isStandalone = () =>
   window.matchMedia?.('(display-mode: standalone)').matches ||
   (navigator as Navigator & { standalone?: boolean }).standalone === true
 const isIos = () =>
-  /iphone|ipad|ipod/i.test(navigator.userAgent) ||
-  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
 
-// 'prompt' — можно показать системное окно установки; 'ios' — нужна подсказка; null — кнопка не нужна
 export function useInstall() {
   const [, tick] = useState(0)
   useEffect(() => {

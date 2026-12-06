@@ -1,6 +1,3 @@
-// Планировщик: автожеребьёвка в день drawDate и напоминания за 3 и за 1 день до вручения.
-// Всё в 10:00 по Алматы. Раз в минуту проверяем, что пора сделать; сделанное пишем в scheduler_log,
-// поэтому перезапуск сервера ничего не повторяет. Запускается из app.listen.
 import { db } from './db.js'
 import { almatyNow, daysBetween, memberIds, notify, drawPairs, drawProblemText, applyDraw, notifyCard } from './lib.js'
 import { sendExchangeSoon } from './spec.js'
@@ -17,7 +14,6 @@ export function tick(now = new Date()) {
   const { date: today, hour } = almatyNow(now)
   if (hour < 10) return
 
-  // Автожеребьёвка: статус open, drawDate сегодня или раньше
   const due = db
     .prepare("select * from groups where status = 'open' and draw_date is not null and draw_date <= ?")
     .all(today)
@@ -39,11 +35,10 @@ export function tick(now = new Date()) {
     try {
       db.transaction(() => applyDraw(g.id, r.pairs))()
     } catch (e) {
-      if (e.status !== 409) throw e // 409: организатор успел провести жеребьёвку сам
+      if (e.status !== 409) throw e
     }
   }
 
-  // Напоминания о вручении за 3 и за 1 день
   const soon = db
     .prepare("select * from groups where status = 'drawn' and revealed_at is null and exchange_date is not null")
     .all()
@@ -52,7 +47,6 @@ export function tick(now = new Date()) {
     if (n === 3 || n === 1) once(`soon:${g.id}:${g.exchange_date}:${n}`, () => sendExchangeSoon(g))
   }
 
-  // День вручения: получатели открыток узнают о них (каждый один раз, отметка notified в santa_cards)
   const cards = db
     .prepare(
       `select distinct g.*, c.receiver_id as card_receiver from santa_cards c join groups g on g.id = c.group_id

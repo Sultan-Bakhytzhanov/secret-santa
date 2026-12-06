@@ -1,5 +1,4 @@
-import { useLanguage } from '../language'
-import { translate, locale, tr } from '../language'
+import { useLanguage, translate, tr } from '../language'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, fmtDate, fmtMoney, type GroupFull } from '../api'
@@ -56,7 +55,6 @@ export default function Group() {
   const [busy, setBusy] = useState(false)
   const [reveal, setReveal] = useState(false)
   const [opened, setOpened] = useState(false)
-  // createdAt в ключе: после пересоздания базы id группы и drawVersion повторяются, и анимация считалась бы уже показанной
   const seenKey = `santa_revealed_${id}_${user?.id}_${g?.createdAt ?? ''}_${g?.drawVersion ?? 0}`
 
   const load = useCallback(
@@ -70,11 +68,9 @@ export default function Group() {
     load()
     return poll(load, 10000)
   }, [load])
-  // Жеребьёвка, статусы подарков, новые участники — сразу, без ожидания опроса
   useServerEvents((e) => {
     if (e.type === 'group' && e.groupId === Number(id)) void load()
   })
-  // Анимацию показываем каждому участнику один раз, при первом открытии группы после жеребьёвки
   useEffect(() => {
     if (g?.recipient && !localStorage.getItem(seenKey)) setReveal(true)
     if (!g?.recipient) setReveal(false)
@@ -83,11 +79,9 @@ export default function Group() {
     localStorage.setItem(seenKey, '1')
     setReveal(false)
   }
-  // Открытка от Санты: в день вручения сама открывается один раз, потом по кнопке
   const [showCard, setShowCard] = useState(false)
   const cardKey = `gifto_card_seen_${id}_${user?.id}_${g?.createdAt ?? ''}_${g?.drawVersion ?? 0}`
   useEffect(() => {
-    // Сначала анимация жеребьёвки, если её ещё не видели, потом открытка: два окна сразу не показываем
     const drawPending = !!g?.recipient && !localStorage.getItem(seenKey)
     if (g?.santaCard && !reveal && !drawPending && !localStorage.getItem(cardKey)) setShowCard(true)
   }, [g?.santaCard, g?.recipient, reveal, seenKey, cardKey])
@@ -332,7 +326,6 @@ export default function Group() {
                 )}
               </div>
             ))}
-            {/* Эльф подбирает идеи по вишлисту и бюджету; получатель об этом не узнаёт */}
             <Link className="btn pine block elf-ideas-btn" to={'/elf?group=' + g.id}>
               <Icon d={ICONS.sparkle} size={18} w={1.7} />{' '}
               {tr('Идеи для моего получателя', 'Алушыма идеялар', 'Ideas for my recipient')}
@@ -531,7 +524,6 @@ export default function Group() {
           <details className="card stack group-manage-card">
             <summary>{tr('Управление участием', 'Қатысуды басқару', 'Manage membership')}</summary>
             <div className="group-manage-actions">
-              {/* Выйти можно только до жеребьёвки: после неё уход сломал бы пары у остальных */}
               {g.status === 'open' ? (
                 <button type="button" className="manage-action leave" disabled={busy} onClick={() => depart(false)}>
                   <span className="manage-icon">
@@ -590,7 +582,6 @@ export default function Group() {
   )
 }
 
-// Большой QR для показа на экране или слайде. Ссылка постоянная: код группы не меняется
 function InviteQr({ name, code, onClose }: { name: string; code: string; onClose: () => void }) {
   const link = `${location.origin}/join/${code}`
   useEffect(() => {

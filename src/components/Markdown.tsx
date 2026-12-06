@@ -1,7 +1,5 @@
 import type { ReactNode } from 'react'
 
-// Небольшой Markdown для ответов эльфа: **жирный**, *курсив*, `код`, [ссылка](https://…),
-// списки «- », «* », «• », «1. » и заголовки «# ». Без innerHTML: всё собирается из React-элементов
 const INLINE = /(\*\*[^*\n]+\*\*|__[^_\n]+__|\*[^*\n]+\*|`[^`\n]+`|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\))/g
 
 function inline(text: string, key: string): ReactNode[] {

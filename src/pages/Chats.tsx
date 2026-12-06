@@ -1,5 +1,4 @@
-import { useLanguage } from '../language'
-import { translate, locale } from '../language'
+import { useLanguage, translate, locale } from '../language'
 import { useEffect, useState, useRef, type KeyboardEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api, type Group } from '../api'
@@ -10,7 +9,6 @@ import { poll, useServerEvents } from '../live'
 type Reaction = { emoji: string; count: number; mine: boolean }
 type Message = { id: number; body: string; createdAt: string; mine: boolean; name: string; reactions?: Reaction[] }
 const REACTIONS = ['👍', '❤️', '😂', '😮', '🎁', '🎄']
-// SQLite datetime('now') is UTC; display dates and times in the viewer's local zone.
 const stamp = (s: string) => new Date(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(s) ? s.replace(' ', 'T') + 'Z' : s)
 const day = (s: string) => stamp(s).toLocaleDateString(locale(), { year: 'numeric', month: 'numeric', day: 'numeric' })
 const dateLabel = (s: string) =>
@@ -50,7 +48,6 @@ export default function Chats() {
   const g = groups.find((x) => x.id === active)
   const path = `/groups/${active}/chats/${kind}`
   currentPath.current = path
-  // Сообщения, которые сейчас рассыпаются: пока идёт анимация, список не перерисовываем
   const dusting = useRef(new Set<number>())
   const shown = useRef<Message[]>([])
   shown.current = messages
@@ -59,7 +56,6 @@ export default function Chats() {
     try {
       const ms = await api<Message[]>(p)
       if (currentPath.current !== p || n !== request.current || dusting.current.size) return
-      // Сообщение удалил кто-то другой: оно тоже рассыпается, а не пропадает
       const gone = shown.current.filter((x) => !ms.some((y) => y.id === x.id))
       const els = gone
         .map((x) => document.querySelector<HTMLElement>(`[data-mid="${x.id}"]`))
@@ -95,13 +91,11 @@ export default function Chats() {
     if (kind && nearBottom.current && scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight
   }, [messages, kind])
   useEffect(() => autoGrow(input.current), [text, kind])
-  // Открыли чат: поле ввода сразу активно (на iPhone клавиатура появится после касания, так устроен Safari)
   useEffect(() => {
     if (kind) requestAnimationFrame(() => input.current?.focus({ preventScroll: true }))
   }, [kind, active])
   async function send() {
     if (!text.trim() || busy) return
-    // Фокус остаётся в поле: можно сразу писать следующее сообщение
     input.current?.focus()
     B(true)
     E('')
@@ -160,7 +154,6 @@ export default function Chats() {
       previewRefresh.current = () => {}
     }
   }, [active, kind, g?.status])
-  // Мгновенные обновления: новое сообщение, удаление, реакция, смена статуса группы
   useServerEvents((e) => {
     if (e.type === 'message' && e.groupId === active) {
       const thread = e.thread === 'group' ? 'general' : e.thread
@@ -179,7 +172,6 @@ export default function Chats() {
     if (!confirm(translate('Удалить сообщение для всех участников этого диалога?'))) return
     Q(null)
     const el = document.querySelector<HTMLElement>(`[data-mid="${m.id}"]`)
-    // Анимация и запрос идут параллельно, список обновляем, когда пыль осела
     dusting.current.add(m.id)
     const dust = (el ? dustAway(el) : Promise.resolve()).finally(() => dusting.current.delete(m.id))
     try {
@@ -317,7 +309,6 @@ export default function Chats() {
                       ' actionable' +
                       (menu === m.id ? ' selected' : '')
                     }
-                    // Действия открываются нажатием на само сообщение, без отдельной строки с ···
                     data-mid={m.id}
                     role="button"
                     tabIndex={0}

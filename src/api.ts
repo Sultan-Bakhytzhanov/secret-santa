@@ -71,7 +71,6 @@ export const token = {
   set: (t: string | null) => {
     if (t) localStorage.setItem('santa_token', t)
     else localStorage.removeItem('santa_token')
-    // Поток событий переподключается под новым пользователем (или закрывается при выходе)
     window.dispatchEvent(new Event('santa-token'))
   },
 }
@@ -113,5 +112,10 @@ export const fmtMoney = (n: number | null, min?: number | null) =>
     ? translate('без лимита')
     : (min == null ? translate('до ') : min.toLocaleString(locale()) + '–') + n.toLocaleString(locale()) + ' ₸'
 
-// Какие способы входа включены на сервере (GET /api/health)
-export type AuthOptions = { google: boolean; telegram: boolean; telegramBot?: string | null; telegramBotId?: number | null; emailCode: boolean }
+export type AuthOptions = {
+  google: boolean
+  telegram: boolean
+  telegramBot?: string | null
+  telegramBotId?: number | null
+  emailCode: boolean
+}

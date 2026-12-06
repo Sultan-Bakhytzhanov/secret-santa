@@ -43,7 +43,6 @@ export function call(m, p, token, body = {}) {
     route.handlers[i++](req, res, next)
   }
   next()
-  // Геттеры: у асинхронных обработчиков ответ появляется позже, тест ждёт и читает снова
   return {
     get status() {
       return status

@@ -1,5 +1,4 @@
-import { useLanguage } from '../language'
-import { translate, language } from '../language'
+import { useLanguage, translate, language } from '../language'
 import { useEffect, useState } from 'react'
 
 const plural = (n: number, [one, few, many]: string[]) =>
@@ -15,7 +14,6 @@ const plural = (n: number, [one, few, many]: string[]) =>
           ? few
           : many
 
-// Отсчёт до дня вручения: дни, часы, минуты, секунды
 export default function Countdown({ date }: { date: string | null }) {
   useLanguage()
 

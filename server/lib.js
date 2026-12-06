@@ -1,10 +1,8 @@
-// Общие помощники сервера: ошибки, пользователь, группа, жеребьёвка, уведомления
 import crypto from 'node:crypto'
 import { db } from './db.js'
 import { groupChanged, notificationsChanged } from './events.js'
 import { queueTelegram } from './tg-notify.js'
 
-// ---------- ошибки в формате спецификации: { error, code, field?, details? } ----------
 const CODES = {
   400: 'validation',
   401: 'unauthorized',
@@ -23,11 +21,8 @@ export const bad = (res, msg, status = 400, extra = {}) =>
     ...(extra.details ? { details: extra.details } : {}),
   })
 
-// Новые ответы по спецификации включаются заголовком X-Api-Version: 4.
-// Без него старые адреса отвечают как раньше, чтобы текущий фронт не сломался.
 export const isV4 = (req) => req.headers['x-api-version'] === '4'
 
-// SQLite отдаёт '2026-12-04 17:20:00' в UTC, спецификация хочет '2026-12-04T17:20:00Z'
 export const iso = (s) => (s ? s.replace(' ', 'T') + 'Z' : null)
 export const parse = (s, fallback) => {
   try {
@@ -45,15 +40,12 @@ export const newCode = () => {
   return c
 }
 
-// Сегодня и текущий час в Алматы (UTC+5 круглый год)
 export function almatyNow(d = new Date()) {
   const t = new Date(d.getTime() + 5 * 3600 * 1000)
   return { date: t.toISOString().slice(0, 10), hour: t.getUTCHours() }
 }
 export const daysBetween = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / 86400000)
 
-// ---------- профиль и вишлист ----------
-// Старые ключи (tree, snow…) пока принимаем, потому что ими пользуется текущий фронт
 export const AVATARS = ['tree', 'snow', 'star', 'mitten', 'bell', 'gift']
 export const AVATARS_V4 = ['deer', 'snowman', 'penguin', 'gingerbread', 'cat', 'bear', 'fox', 'snowflake']
 export const COVERS = ['tree', 'gift', 'cracker', 'wreath']
@@ -81,7 +73,6 @@ export const publicUser = (u) => ({
   id: u.id,
   name: u.name,
   phone: u.phone,
-  // У вошедших через Telegram без почты в базе служебный адрес, наружу его не отдаём
   email: /@telegram\.gifto$/i.test(u.email || '') ? '' : u.email,
   emailVerified: !!u.email_verified,
   phoneVerified: !!u.phone_verified,
@@ -93,14 +84,13 @@ export const publicUser = (u) => ({
   dislikes: parse(u.dislikes, []),
   wishNote: u.wish_note,
   quizDone: !!u.quiz_done,
-  wishItems: wishItemsOf(u.id), // старое поле текущего фронта, теперь из таблицы wish_items
+  wishItems: wishItemsOf(u.id),
   dontGift: u.dont_gift ?? '',
   sizes: sizesOf(u),
   telegramLinked: !!u.telegram_id,
   tgNotify: !!u.telegram_id && !!u.tg_notify,
 })
 
-// ---------- авторизация ----------
 export const tokenOf = (req) => (req.headers.authorization || '').replace('Bearer ', '')
 export function auth(req, res, next) {
   const token = tokenOf(req)
@@ -111,7 +101,6 @@ export function auth(req, res, next) {
   next()
 }
 
-// ---------- группы ----------
 export const groupRow = (gid, uid) =>
   db
     .prepare(
@@ -134,13 +123,11 @@ export const groupOut = (g, uid, v4 = false) => ({
   date: g.exchange_date,
   rules: g.rules ?? '',
   code: g.code,
-  // revealed хранится отдельной меткой: старый фронт знает только open и drawn
   status: v4 && g.revealed_at ? 'revealed' : g.status,
   members: g.members,
   organizerName: g.organizer_name,
   isOrganizer: g.organizer_id === uid,
   cover: g.cover || 'tree',
-  // Нужен фронту, чтобы отличать группы после пересоздания базы (id и drawVersion повторяются)
   createdAt: g.created_at,
 })
 
@@ -161,7 +148,6 @@ export const memberIds = (gid) =>
     .all(gid)
     .map((r) => r.user_id)
 
-// Проверка полей группы при создании и PATCH. Возвращает { error, field } или { values }
 export function checkGroupFields(b, current = null) {
   const v = {}
   const has = (k) => b[k] !== undefined
@@ -217,8 +203,6 @@ export function checkGroupFields(b, current = null) {
   return { values: v }
 }
 
-// ---------- уведомления ----------
-// push: false — только в колокольчик, без копии в Telegram
 export function notify(uid, gid, body, kind = 'info', link = '', { push = true } = {}) {
   const r = db
     .prepare('insert into notifications (user_id, group_id, body, kind, link) values (?,?,?,?,?)')
@@ -227,7 +211,6 @@ export function notify(uid, gid, body, kind = 'info', link = '', { push = true }
   if (push) queueTelegram(uid, r.lastInsertRowid)
 }
 
-// ---------- жеребьёвка ----------
 function shuffle(a) {
   for (let i = a.length - 1; i > 0; i--) {
     const j = crypto.randomInt(i + 1)
@@ -235,8 +218,6 @@ function shuffle(a) {
   }
   return a
 }
-// Паросочетание дополняющими путями (алгоритм Куна): полином, без повторов наугад.
-// Возвращает { pairs: [[giver, receiver]] } или { problem: { userId, name } }
 export function drawPairs(gid, ids) {
   const blocked = new Set(
     db
@@ -247,7 +228,6 @@ export function drawPairs(gid, ids) {
   const choices = new Map(ids.map((u) => [u, shuffle(ids.filter((v) => v !== u && !blocked.has(`${u}:${v}`)))]))
   const nameOf = (id) => db.prepare('select name from users where id = ?').get(id)?.name ?? ''
   const problem = (id) => ({ problem: { userId: id, name: nameOf(id) } })
-  // Сначала очевидное: кому совсем некому дарить или кому никто не может подарить
   for (const u of ids) if (!choices.get(u).length) return problem(u)
   for (const v of ids) if (!ids.some((u) => choices.get(u).includes(v))) return problem(v)
   const owners = new Map()
@@ -268,7 +248,6 @@ export function drawPairs(gid, ids) {
 export const drawProblemText = (p) =>
   `С такими исключениями жеребьёвка невозможна: ${p.name} некому дарить. Уберите одно из исключений с ним`
 
-// Стереть прошлые пары, статусы и переписку пар (общий чат остаётся)
 export function clearDraw(gid) {
   db.prepare('delete from messages where group_id = ? and giver_id is not null').run(gid)
   db.prepare("delete from chat_reads where group_id = ? and thread in ('recipient','santa')").run(gid)
@@ -280,7 +259,6 @@ export function clearDraw(gid) {
   groupChanged(gid)
 }
 
-// Записать пары. Вызывать внутри db.transaction. Повторный вызов не создаёт вторую жеребьёвку
 export function applyDraw(gid, pairs, { kind = 'draw_done', text = null } = {}) {
   const g = db.prepare('select name from groups where id = ?').get(gid)
   const changed = db
@@ -294,7 +272,6 @@ export function applyDraw(gid, pairs, { kind = 'draw_done', text = null } = {}) 
     notify(u, gid, text || `Жеребьёвка в «${g.name}» прошла. Узнайте, кому вы дарите`, kind, '/g/' + gid)
 }
 
-// Перезаписать рабочие запреты из наборов: каждый набор не дарит друг другу в обе стороны
 export function writeExclusionSets(gid, sets) {
   db.prepare('delete from exclusion_sets where group_id = ?').run(gid)
   db.prepare('delete from exclusions where group_id = ?').run(gid)
@@ -307,7 +284,6 @@ export function writeExclusionSets(gid, sets) {
     }
   })
 }
-// Наборы для ответа. Если исключения задавал старый фронт парами, отдаём каждую пару набором из двух
 export function exclusionSetsOf(gid) {
   const rows = db.prepare('select set_no, user_id from exclusion_sets where group_id = ? order by set_no').all(gid)
   if (rows.length) {
@@ -327,10 +303,8 @@ export function exclusionSetsOf(gid) {
   return out
 }
 
-// ---------- реакции на сообщения ----------
 export const REACTIONS = ['👍', '❤️', '😂', '😮', '🎁', '🎄']
 
-// { [messageId]: [{ emoji, count, mine }] } в порядке REACTIONS. Без user_id: в чатах пары это раскрыло бы, кто есть кто
 export function reactionsFor(ids, uid) {
   const out = {}
   if (!ids.length) return out
@@ -345,9 +319,7 @@ export function reactionsFor(ids, uid) {
   return out
 }
 
-// ---------- открытка от Тайного Санты ----------
 export const CARD_DESIGNS = ['snow', 'gift', 'tree', 'heart']
-// Открытка, которую даритель написал своему текущему получателю
 export function cardFromGiver(gid, giver) {
   const c = db
     .prepare(
@@ -358,7 +330,6 @@ export function cardFromGiver(gid, giver) {
     .get(gid, giver)
   return c ? { body: c.body, design: c.design } : null
 }
-// Открытка для получателя: только от его настоящего Санты и только с дня вручения
 export function cardForReceiver(gid, receiver) {
   return db
     .prepare(
@@ -368,7 +339,6 @@ export function cardForReceiver(gid, receiver) {
     )
     .get(gid, receiver)
 }
-// Уведомить получателя один раз; имени Санты в тексте нет
 export function notifyCard(g, receiver) {
   const r = db
     .prepare('update santa_cards set notified = 1 where group_id = ? and receiver_id = ? and notified = 0')

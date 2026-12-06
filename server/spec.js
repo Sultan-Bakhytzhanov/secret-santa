@@ -1,6 +1,3 @@
-// Адреса из «Спецификации API» v4, которых не было в MVP или у которых другой ответ.
-// Старые адреса с другим ответом (GET группы, чаты recipient/santa, GET уведомлений)
-// отвечают здесь только с заголовком X-Api-Version: 4. Остальное работает всегда.
 import { db } from './db.js'
 import { chatChanged, notificationsChanged } from './events.js'
 import {
@@ -30,7 +27,6 @@ import {
 
 const WISH_LIMIT = 30
 
-// node:sqlite падает на лишних именованных параметрах, поэтому отдаём только те, что есть в запросе
 const pick = (sql, params) => Object.fromEntries(Object.entries(params).filter(([k]) => sql.includes('@' + k)))
 const q = (sql) => ({
   get: (params) => db.prepare(sql).get(pick(sql, params)),
@@ -38,7 +34,6 @@ const q = (sql) => ({
 })
 const validUrl = (u) => u === '' || (/^https?:\/\/[^\s]+$/i.test(u) && u.length <= 2000)
 
-// Напоминание о вручении: для кнопки remind и планировщика
 export function sendExchangeSoon(g) {
   const today = almatyNow().date
   const n = g.exchange_date ? daysBetween(today, g.exchange_date) : null
@@ -55,7 +50,6 @@ export function sendExchangeSoon(g) {
 }
 
 export function registerSpecRoutes(app, { removeMember }) {
-  // ---------- вишлист ----------
   app.get('/api/wishlist', auth, (req, res) => res.json(wishItemsOf(req.user.id)))
 
   function checkWish(b, partial) {
@@ -94,7 +88,7 @@ export function registerSpecRoutes(app, { removeMember }) {
 
   app.patch('/api/wishlist/:id', auth, (req, res) => {
     const item = ownItem(req)
-    if (!item) return bad(res, 'Подарок не найден', 404) // чужую позицию не выдаём даже как 403
+    if (!item) return bad(res, 'Подарок не найден', 404)
     const c = checkWish(req.body || {}, true)
     if (c.error) return bad(res, c.error, 400, { field: c.field })
     const next = { ...item, ...c.values }
@@ -114,7 +108,6 @@ export function registerSpecRoutes(app, { removeMember }) {
     res.json({ ok: true })
   })
 
-  // ---------- группа целиком (GroupFull) ----------
   app.get('/api/groups/:id', auth, groupAccess, (req, res) => {
     const g = req.group
     const uid = req.user.id
@@ -130,7 +123,6 @@ export function registerSpecRoutes(app, { removeMember }) {
       .map((m) => ({ id: m.id, name: m.name, avatar: m.avatar, quizDone: !!m.quiz_done, wishCount: m.wish_count }))
     let recipient = null
     if (drawn) {
-      // Получателя видит только даритель: запрос строго по giver_id = текущий пользователь
       const r = db
         .prepare(
           'select u.* from assignments a join users u on u.id = a.receiver_id where a.group_id = ? and a.giver_id = ?',
@@ -170,7 +162,6 @@ export function registerSpecRoutes(app, { removeMember }) {
     })
   })
 
-  // ---------- изменить группу ----------
   app.patch('/api/groups/:id', auth, groupAccess, organizer, (req, res) => {
     const g = req.group
     const b = req.body || {}
@@ -192,7 +183,6 @@ export function registerSpecRoutes(app, { removeMember }) {
     res.json(groupOut(groupRow(g.id, req.user.id), req.user.id, true))
   })
 
-  // ---------- исключения: наборы по спецификации или пары старого фронта ----------
   app.put('/api/groups/:id/exclusions', auth, groupAccess, organizer, (req, res) => {
     const g = req.group
     if (g.status !== 'open') return bad(res, 'Исключения меняются только до жеребьёвки', 409)
@@ -211,7 +201,6 @@ export function registerSpecRoutes(app, { removeMember }) {
       sets = b.sets
       db.transaction(() => writeExclusionSets(g.id, sets))()
     } else if (Array.isArray(b.exclusions)) {
-      // старый фронт: пары «даритель не дарит получателю» в одну сторону
       const list = b.exclusions
       if (
         list.length > ids.length ** 2 ||
@@ -225,7 +214,6 @@ export function registerSpecRoutes(app, { removeMember }) {
         for (const x of list) ins.run(g.id, x.giver, x.receiver)
       })()
     } else return bad(res, 'Передайте sets: [[id, id], …]', 400, { field: 'sets' })
-    // Пробуем жеребьёвку вхолостую и сразу говорим, получится ли
     const dry = ids.length >= 2 ? drawPairs(g.id, ids) : { pairs: [] }
     res.json({
       ok: true,
@@ -237,7 +225,6 @@ export function registerSpecRoutes(app, { removeMember }) {
     })
   })
 
-  // ---------- перезапуск жеребьёвки ----------
   app.post('/api/groups/:id/redraw', auth, groupAccess, organizer, (req, res) => {
     const g = req.group
     if (g.status !== 'drawn' || g.revealed_at) return bad(res, 'Перезапустить можно только после жеребьёвки', 409)
@@ -269,7 +256,6 @@ export function registerSpecRoutes(app, { removeMember }) {
     res.json({ ok: true })
   })
 
-  // ---------- «подарок куплен» / «подарок получен» ----------
   app.post('/api/groups/:id/status', auth, groupAccess, (req, res) => {
     const g = req.group
     if (g.status !== 'drawn') return bad(res, 'Жеребьёвки ещё не было', 409)
@@ -292,7 +278,6 @@ export function registerSpecRoutes(app, { removeMember }) {
     res.json({ purchased: !!me.purchased, received: !!me.received })
   })
 
-  // ---------- напоминание всем ----------
   const lastRemind = new Map()
   app.post('/api/groups/:id/remind', auth, groupAccess, organizer, (req, res) => {
     const g = req.group
@@ -306,7 +291,6 @@ export function registerSpecRoutes(app, { removeMember }) {
     res.json({ sent: sendExchangeSoon(g) })
   })
 
-  // ---------- раскрытие пар ----------
   app.post('/api/groups/:id/reveal', auth, groupAccess, organizer, (req, res) => {
     const g = req.group
     if (g.status !== 'drawn' || g.revealed_at) return bad(res, 'Раскрыть можно только после жеребьёвки и один раз', 409)
@@ -337,7 +321,6 @@ export function registerSpecRoutes(app, { removeMember }) {
          where a.group_id = ?`,
       )
       .all(g.id)
-    // По кругу: от организатора по цепочке «кто кому», потом оставшиеся круги
     const byGiver = new Map(rows.map((r) => [r.giver_id, r]))
     const order = []
     const seen = new Set()
@@ -354,9 +337,7 @@ export function registerSpecRoutes(app, { removeMember }) {
     res.json(order)
   })
 
-  // ---------- чаты ----------
   const THREADS = ['recipient', 'santa', 'group']
-  // Пара для треда с точки зрения спрашивающего: recipient — я даритель, santa — я получатель
   const pairOf = (gid, uid, thread) =>
     db
       .prepare(
@@ -375,7 +356,6 @@ export function registerSpecRoutes(app, { removeMember }) {
     kind: m.kind,
     mine: isMine(m, thread, uid),
     createdAt: iso(m.created_at),
-    // В переписке пары никогда нет имени и id Санты
     author:
       thread === 'group'
         ? { name: m.author_name ?? 'Удалённый участник', avatar: m.author_avatar ?? 'snowflake' }
@@ -428,12 +408,10 @@ export function registerSpecRoutes(app, { removeMember }) {
         })
       }
     }
-    // свежие сверху, чаты без сообщений в конце
     out.sort((a, b) => (b.lastAt || '').localeCompare(a.lastAt || ''))
     res.json(out)
   })
 
-  // Доступ к треду. Старый фронт ходит сюда только за thread=group, recipient/santa без заголовка уходят в старый обработчик
   function threadAccess(req, res, next) {
     const thread = req.params.thread
     if (!THREADS.includes(thread)) return bad(res, 'Неизвестный чат', 400, { field: 'thread' })
@@ -457,7 +435,7 @@ export function registerSpecRoutes(app, { removeMember }) {
     }
     next()
   }
-  const onlySpec = (req, res, next) => (isV4(req) || req.params.thread === 'group' ? next() : next('route'))
+  const onlySpec = (req, _res, next) => (isV4(req) || req.params.thread === 'group' ? next() : next('route'))
   const selectMessages = (where) =>
     `select m.id, m.sender_id, m.direction, m.kind, m.body, m.created_at, u.name as author_name, u.avatar as author_avatar
      from messages m left join users u on u.id = m.sender_id
@@ -475,7 +453,6 @@ export function registerSpecRoutes(app, { removeMember }) {
         : q(selectMessages(convWhere(thread)) + ' order by m.id desc limit 50')
             .all(params)
             .reverse()
-    // Чтение чата обнуляет unread
     const maxId =
       q(`select max(id) as id from messages where group_id = @gid and ${convWhere(thread)}`).get(params).id ?? 0
     db.prepare(
@@ -518,7 +495,6 @@ export function registerSpecRoutes(app, { removeMember }) {
               .prepare('insert into messages (group_id, giver_id, direction, kind, body) values (?,?,?,?,?)')
               .run(g.id, giver, thread === 'recipient' ? 'to_receiver' : 'to_santa', kind, b.text.trim())
       if (other) {
-        // Второй стороне пары: не чаще раза в 5 минут на чат, без имени Санты
         const link = `/g/${g.id}/chat/${thread === 'recipient' ? 'santa' : 'recipient'}`
         const recent = db
           .prepare(
@@ -542,7 +518,6 @@ export function registerSpecRoutes(app, { removeMember }) {
     res.status(201).json(messageOut(m, thread, uid))
   })
 
-  // ---------- уведомления ----------
   const unreadCount = (uid) =>
     db.prepare('select count(*) as n from notifications where user_id = ? and seen = 0').get(uid).n
 

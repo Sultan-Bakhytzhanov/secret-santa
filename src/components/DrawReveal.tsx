@@ -1,5 +1,4 @@
-import { useLanguage } from '../language'
-import { translate, locale } from '../language'
+import { useLanguage, translate } from '../language'
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { Avatar, Knit } from './ui'
 import { usePreferences } from '../pages/Settings'

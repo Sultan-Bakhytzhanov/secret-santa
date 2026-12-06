@@ -1,7 +1,6 @@
-import { useLanguage } from '../language'
+import { useLanguage, translate, language, tr } from '../language'
 import { type HolidayId } from '../season-calendar'
 import { useCalendar } from '../calendar-context'
-import { translate, language, tr } from '../language'
 import { HomeCollections } from './Seasonal'
 import { usePreferences } from './Settings'
 import { useEffect, useState, type FormEvent } from 'react'
@@ -67,7 +66,6 @@ export default function Home() {
   useEffect(() => {
     void loadGroups()
   }, [])
-  // Колокольчик и список групп обновляются сразу по событиям сервера
   useServerEvents((e) => {
     if (e.type === 'notification') setUnread(e.unread > 0)
     if (e.type === 'group') void loadGroups()
@@ -368,7 +366,6 @@ export default function Home() {
                     placeholder={translate('Офис 2026')}
                   />
                 </label>
-                {/* Только потолок суммы: «Бюджет от» убрали по отзывам тестировщиков (решение Di) */}
                 <label className="field">
                   {tr('Бюджет до, ₸', 'Бюджет, ₸ дейін', 'Budget up to, ₸')}
                   <input

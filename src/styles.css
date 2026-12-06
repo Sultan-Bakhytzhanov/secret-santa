@@ -1,4 +1,3 @@
-/* Тема «Новогодний свитер»: вязаные полосы, нашивки со строчкой, крупные цифры */
 :root {
   --paper: #f3ead7;
   --card: #fff8ea;
@@ -47,7 +46,6 @@ h3 {
   margin: 0;
 }
 
-/* телефон: на всю ширину; компьютер: колонка по центру, как у мессенджеров в вебе */
 .app {
   min-height: 100%;
   max-width: 480px;
@@ -103,7 +101,6 @@ h3 {
   color: var(--muted);
 }
 
-/* зелёная «вязаная» шапка */
 .knit-top {
   background: var(--green);
   color: var(--paper);
@@ -139,7 +136,7 @@ h3 {
   opacity: 0.5;
   cursor: default;
 }
-/* строчка: пунктир внутри кнопки или нашивки */
+
 .btn.red {
   background: var(--red);
   border-color: var(--red);
@@ -253,7 +250,6 @@ h3 {
   border-bottom-color: var(--red);
 }
 
-/* чипсы анкеты: выбранная становится красной нашивкой */
 .chip {
   min-height: 48px;
   padding: 0 16px 0 12px;
@@ -359,7 +355,6 @@ h3 {
   gap: 2px;
 }
 
-/* нашивка группы */
 .patch {
   text-decoration: none;
   border-radius: 14px;
@@ -514,7 +509,7 @@ h3 {
   border-radius: 12px;
   padding: 14px;
 }
-/* бирка получателя, как пришитый ярлык */
+
 .label-tag {
   position: relative;
   background: var(--card);
@@ -583,7 +578,6 @@ h3 {
   left: 21px;
 }
 
-/* быстрый вход для демо */
 .demo-user {
   display: flex;
   flex-direction: column;
@@ -604,7 +598,6 @@ h3 {
   cursor: default;
 }
 
-/* отсчёт до вручения */
 .countdown {
   background: var(--green);
   color: var(--paper);
@@ -653,7 +646,6 @@ h3 {
   color: var(--ink);
 }
 
-/* анимация жеребьёвки */
 .reveal {
   position: fixed;
   inset: 0;
@@ -949,7 +941,7 @@ h3 {
     display: none;
   }
 }
-/* Compact profile and secondary screens */
+
 .stack {
   display: flex;
   flex-direction: column;
@@ -1014,7 +1006,6 @@ h3 {
   font-size: 18px;
 }
 
-/* Gifto — праздничное вступление и авторизация */
 .gifto-intro,
 .gifto-auth {
   position: relative;
@@ -1317,7 +1308,7 @@ h3 {
     transition: none;
   }
 }
-/* Approved glass preview: backgrounds stay sharp; only controls blur. */
+
 .app.gifto-shell {
   position: relative;
   isolation: isolate;
@@ -1874,7 +1865,6 @@ h3 {
   }
 }
 
-/* These class rules are also compatible with the actual project components. */
 .sprig-decor {
   position: absolute !important;
   top: 0 !important;
@@ -1999,7 +1989,6 @@ h3 {
   flex-shrink: 0;
 }
 
-/* Match the approved HTML: full-color logo on intro/auth, cream lettering on home in festive/dark themes. */
 .gifto-intro-brand .logo-light,
 .gifto-auth .logo-light {
   display: block !important;
@@ -2044,7 +2033,6 @@ h3 {
   resize: none !important;
 }
 
-/* Independent transparent decoration: mirror the image inside its own anchor. */
 .gifto-shell .sprig-decor {
   z-index: 3 !important;
   background: transparent !important;
@@ -2085,7 +2073,7 @@ h3 {
 .gifto-shell .sprig-anchor.right img.sprig {
   transform: scaleX(-1);
 }
-/* No fixed opaque header: the scroll viewport reaches the top. Reserve space only in the scrolling content. */
+
 .gifto-shell[data-theme='festive']:not([data-page='auth']) .screen {
   padding-top: 0;
 }
@@ -2096,7 +2084,6 @@ h3 {
   margin-top: 44px;
 }
 
-/* Profile: independent cards, no glass cards nested in an opaque section. */
 .gifto-shell .profile-scroll > section.profile-data-card {
   margin: 0 14px 10px;
   padding: 0;
@@ -2150,12 +2137,11 @@ h3 {
   border-color: #656a65;
   backdrop-filter: none;
 }
-/* Preserve the approved full-color mark on every screen. */
+
 .gifto-shell .gifto-brand .gifto-logo {
   filter: none;
 }
 
-/* Paper theme: opaque stationery surfaces, distinct foreground tokens. */
 .gifto-shell[data-theme='festive'] {
   --card: #f2e8d8;
   --ink: #fff8ea;
@@ -2352,7 +2338,7 @@ h3 {
   backdrop-filter: none !important;
   pointer-events: none !important;
 }
-/* Header text stays on the photographic background, not on pale cards. */
+
 .gifto-shell[data-theme='festive'] :is(.header, .profile-heading, .count-label, .title, .section-label, .empty) {
   text-shadow: 0 1px 4px #101510;
 }
@@ -2362,7 +2348,7 @@ h3 {
 .gifto-shell[data-theme='festive'] .knit-top .header {
   background: transparent;
 }
-/* Approved auth refresh: actual original photo, lighter shading and original recolored logo. */
+
 .gifto-shell[data-theme='festive'][data-page='auth'] {
   background-image: linear-gradient(180deg, #40101008, #210f1166 47%, #1b1815a8), url('/gifto/auth.webp');
 }
@@ -2431,14 +2417,14 @@ h3 {
   display: block;
   filter: drop-shadow(0 2px 1px #3c2719b0) drop-shadow(0 4px 8px #0005) !important;
 }
-/* Светлая тема: белый логотип на бумаге почти не виден, показываем логотип с красным бантом и тенью */
+
 .app .gifto-intro-brand .logo-original {
   display: none;
 }
 .app .gifto-intro-brand .logo-cream {
   display: block;
 }
-/* Explicit contrast for timer digits, controls and links on paper. */
+
 .gifto-shell[data-theme='festive'] .cd-cell {
   background: #f2e8d8;
   color: #26352b;
@@ -2483,7 +2469,6 @@ h3 {
   outline-offset: 2px;
 }
 
-/* Approved V2 layout and chat styling */
 .gifto-shell .header .icon-btn.back-round,
 .gifto-shell .back-round,
 .gifto-shell .gifto-back {
@@ -2619,7 +2604,6 @@ h3 {
   color: #52634f;
 }
 
-/* Layout corrections: keep cards inside their own content column. */
 .gifto-shell .screen,
 .gifto-shell .screen > .scroll,
 .gifto-shell .screen > header,
@@ -2834,7 +2818,6 @@ h3 {
   overflow-wrap: anywhere;
 }
 
-/* V3: scoped surfaces, independent of legacy glass and row styles. */
 .gifto-shell button.back-round,
 .gifto-shell button.gifto-back {
   display: grid !important;
@@ -3164,7 +3147,6 @@ h3 {
   outline-offset: 2px;
 }
 
-/* V5: restore the original stitched wish-chip motif in every theme. */
 .gifto-shell .chip[aria-pressed='true'],
 .gifto-shell[data-theme='festive'] .chip[aria-pressed='true'] {
   outline: 1.5px dashed #fff8ea;
@@ -3172,7 +3154,7 @@ h3 {
   padding-inline: 14px;
   text-decoration: none;
 }
-/* Keep the decorative stitch even when keyboard focus is indicated. */
+
 .gifto-shell .chip[aria-pressed='true']:focus-visible,
 .gifto-shell[data-theme='festive'] .chip[aria-pressed='true']:focus-visible {
   outline: 1.5px dashed #fff8ea;
@@ -3180,7 +3162,6 @@ h3 {
   box-shadow: 0 0 0 2px #e3b23c;
 }
 
-/* V6: restore visible profile photography without changing other routes or themes. */
 .gifto-shell[data-theme='festive'][data-page='profile'] {
   background-image: linear-gradient(180deg, #151a158c 0%, #151a154d 38%, #151a1566 100%), url('/gifto/profile.webp');
   background-size: cover;
@@ -3199,7 +3180,6 @@ h3 {
     0 0 7px #101510;
 }
 
-/* V7: local hierarchy and spacing for the home and profile headers. */
 .gifto-shell .home-hero {
   padding-top: 14px;
   padding-bottom: 20px;
@@ -3380,7 +3360,6 @@ h3 {
   }
 }
 
-/* V8: scoped assistant surfaces and visible profile portrait border. */
 .gifto-shell .profile-avatar-frame {
   display: grid;
   place-items: center;
@@ -3593,7 +3572,6 @@ h3 {
   flex: none;
 }
 
-/* Compact language selector; scoped to settings. */
 .gifto-shell .language-card {
   padding: 0 !important;
   overflow: hidden;
@@ -3670,7 +3648,6 @@ h3 {
   accent-color: #31543d;
 }
 
-/* Stable typography regardless of route or locale. */
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
@@ -3686,7 +3663,6 @@ html {
   font-variant-numeric: tabular-nums;
 }
 
-/* Профиль: портрет по центру, выбор аватарки открывается кнопкой справа снизу */
 .gifto-shell .profile-identity.profile-identity-center {
   flex-direction: column;
   text-align: center;
@@ -3729,7 +3705,6 @@ html {
   color: #f2e8d8;
 }
 
-/* Ответы эльфа в Markdown: абзацы, списки, жирный */
 .elf-message-text.elf-md {
   white-space: normal;
 }
@@ -3762,8 +3737,6 @@ html {
   text-decoration: underline;
 }
 
-/* Чаты v2: время внутри пузыря справа от текста, действия по нажатию на сообщение,
-   свои сообщения хвойного цвета, чужие кремовые. Поле ввода растёт до 5 строк */
 .gifto-shell .chat-messages .message.chat-bubble {
   display: flow-root;
   min-width: 0;
@@ -3853,7 +3826,6 @@ html {
   border: 1px solid #d8ccb6;
 }
 
-/* Реакции: выбор под сообщением по нажатию и счётчики внутри пузыря */
 .gifto-shell .chat-messages .message-actions {
   display: flex;
   flex-wrap: wrap;
@@ -3918,12 +3890,6 @@ html {
   background: rgba(227, 178, 60, 0.22);
 }
 
-/* ---------- Плавные переходы ----------
-   Новая страница проявляется и чуть сдвигается со стороны, куда идём (data-nav ставит App.tsx):
-   вкладки нижнего меню слева направо, вглубь — справа, назад — слева. Меню при этом стоит на месте,
-   а подсветка вкладки переезжает со старой вкладки на новую (--tab-shift ставит TabBar).
-   Только для тех, у кого не включено «Уменьшить движение»; выключатель анимаций в настройках
-   (data-motion='false') гасит всё это вместе с остальными анимациями. */
 .tab-pill {
   display: none;
 }
@@ -3950,22 +3916,21 @@ html {
   .gifto-shell .screen > :not(.tabbar) {
     animation: page-in 220ms var(--ease-out) backwards;
   }
-  /* Поле ввода появляется вместе с перепиской: проявляется на месте */
+
   .gifto-shell .screen > .chat-composer {
     animation-name: swap-in;
   }
-  /* Смена группы в чатах, фильтра в уведомлениях: содержимое мягко сменяется на месте */
+
   .gifto-shell .swap-in {
     animation: swap-in 200ms var(--ease-out) backwards;
   }
-  /* Открыли переписку из списка: она въезжает справа */
+
   .gifto-shell .thread-in {
     animation: page-in 220ms var(--ease-out) backwards;
     --page-dx: 18px;
     --page-dy: 0px;
   }
-  /* Подсветка вкладки: отдельная плашка в той же клетке сетки, что и активная вкладка, под ссылками.
-     Ссылки прозрачные, плашка едет с прошлой вкладки. Цвета те же, что у активной вкладки в каждой теме */
+
   .gifto-shell .tabbar > a {
     grid-row: 1;
     position: relative;
@@ -4034,7 +3999,7 @@ html {
     transform: translateX(calc(var(--tab-shift, 0) * (100% + 3px)));
   }
 }
-/* Seasonal concepts and new room tools, scoped to seasonal screens. */
+
 .gifto-shell .new-page {
   padding: 16px 18px 24px;
   min-width: 0;
@@ -4515,7 +4480,6 @@ html {
   display: none;
 }
 
-/* Automatic calendar themes */
 .gifto-shell[data-theme='festive'][data-season='valentine'][data-page] {
   background-image: url(/gifto/seasons/valentine.svg);
   background-size: cover;
@@ -4737,7 +4701,6 @@ html {
   background: #e4dac6;
 }
 
-/* ---------- Вход через Google и Telegram, подтверждение номера ---------- */
 .gifto-social {
   display: flex;
   flex-direction: column;
@@ -4779,7 +4742,6 @@ html {
   color: #31543d;
 }
 
-/* ---------- Политика и условия ---------- */
 .gifto-legal {
   display: flex;
   justify-content: center;
@@ -4823,7 +4785,6 @@ html {
   min-height: 40px;
 }
 
-/* Group type selector, scoped to the creation sheet. */
 .gifto-shell .sheet .corp-choice {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -4919,7 +4880,6 @@ html {
   color: #f2e8d8;
 }
 
-/* Isolated room-type segmented control (not a tab bar or table). */
 .gifto-shell .sheet .gifto-room-switch {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -4975,7 +4935,6 @@ html {
   color: #26352b;
 }
 
-/* Corporate plan: independent of shell ancestry. */
 .sheet .corp-plan {
   display: flex;
   flex-direction: column;
@@ -5088,7 +5047,6 @@ html {
   display: none;
 }
 
-/* One seasonal palette for the entire home message. */
 .gifto-shell .home-count[data-occasion] .home-days {
   margin: 0;
   overflow-wrap: break-word;
@@ -5114,13 +5072,10 @@ html {
   text-shadow: none;
 }
 
-/* V17 polish: management and roster controls */
 .gifto-shell .participant-list {
   overflow: hidden;
 }
-/* Страница — колонка flex с прокруткой. Блок с overflow: hidden в ней может сжаться до нуля,
-   когда контента много (в день вручения добавляется карточка подарков), и список участников пропадал.
-   Секции страницы не сжимаются: лишнее просто прокручивается */
+
 .scroll > section {
   flex-shrink: 0;
 }
@@ -5349,7 +5304,6 @@ html {
   color: #fff8ea;
 }
 
-/* Тёмная тема: контраст для блоков v15–v17 (цена Business, импорт, удаление группы, код, карточки разделов) */
 .gifto-shell[data-theme='dark'] .corp-price {
   color: #b9d7a8;
 }
@@ -5376,7 +5330,6 @@ html {
   color: #e8efdf;
 }
 
-/* Подсказки в полях светлее введённого текста (отзывы тестировщиков) */
 .gifto-shell :is(input, textarea)::placeholder {
   color: #9b9584 !important;
   opacity: 1;
@@ -5385,7 +5338,6 @@ html {
   color: #7d887f !important;
 }
 
-/* Панель «Открыть бота в Telegram» в профиле */
 .gifto-shell .tg-link-panel {
   margin: 0 20px 14px;
   gap: 10px;
@@ -5411,7 +5363,6 @@ html {
   color: #fff8ea !important;
 }
 
-/* Эльф: идеи для моего получателя */
 .elf-suggestions button.elf-recipient-chip {
   background: #31543d;
   border-color: #31543d;
@@ -5445,7 +5396,6 @@ html {
   text-decoration: none;
 }
 
-/* QR-приглашение в группу: большой и контрастный, чтобы читался с проектора */
 .qr-bg {
   position: fixed;
   inset: 0;
@@ -5551,7 +5501,6 @@ html {
   border-color: #1a1a17;
 }
 
-/* Кнопки входа одного вида: та же высота, скругление и шрифт, что у «Войти» и «Зарегистрироваться» */
 .gifto-social-btn {
   width: 100%;
   min-height: 52px;
@@ -5572,7 +5521,6 @@ html {
   cursor: wait;
 }
 
-/* «+ Своё» в вишлисте: чипс превращается в поле ввода в том же стиле */
 .chip-add {
   border-style: dashed;
 }
@@ -5633,7 +5581,6 @@ html {
   color: #e5eadd;
 }
 
-/* Плашка «Вышла новая версия» поверх страницы, над нижним меню */
 .update-banner {
   position: fixed;
   left: 50%;
@@ -5682,7 +5629,6 @@ html {
   cursor: pointer;
 }
 
-/* «Установить приложение» в профиле */
 .profile-menu-row .grow strong + .small {
   display: block;
 }
@@ -5697,7 +5643,6 @@ html {
   line-height: 1.4;
 }
 
-/* ---------- Открытка от Тайного Санты ---------- */
 .postcard {
   position: relative;
   border-radius: 18px;
@@ -5719,7 +5664,9 @@ html {
   pointer-events: none;
 }
 .postcard-snow {
-  background: radial-gradient(circle at 20% 15%, #ffffff 0 18%, transparent 19%) 0 0 / 46px 46px, linear-gradient(160deg, #eef5fb, #cfe1ef);
+  background:
+    radial-gradient(circle at 20% 15%, #ffffff 0 18%, transparent 19%) 0 0 / 46px 46px,
+    linear-gradient(160deg, #eef5fb, #cfe1ef);
 }
 .postcard-tree {
   background: linear-gradient(160deg, #f4f0e2, #dbe8d2);
@@ -5913,8 +5860,7 @@ html {
   animation: postcard-in 0.7s 1.45s cubic-bezier(0.2, 0.9, 0.25, 1.15) forwards;
   pointer-events: auto;
 }
-/* Слои: задняя стенка 0, открытый клапан 1, листок 2, передний карман 3, закрытый клапан 4, печать 5.
-   Пока клапан закрыт, он над листком; перевалив за 90°, уходит за листок, и листок выезжает перед ним */
+
 @keyframes flap-open {
   0%,
   49% {

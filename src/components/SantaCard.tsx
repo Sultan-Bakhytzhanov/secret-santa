@@ -11,7 +11,6 @@ const DESIGNS: { id: Design; emoji: string; label: () => string }[] = [
 ]
 const emojiOf = (d: Design) => DESIGNS.find((x) => x.id === d)?.emoji ?? '❄️'
 
-// Сама открытка: одна разметка и для предпросмотра Санты, и для анимации у получателя
 export function PostCard({ card, from }: { card: SantaCardData; from?: string | null }) {
   return (
     <div className={'postcard postcard-' + card.design}>
@@ -28,7 +27,6 @@ export function PostCard({ card, from }: { card: SantaCardData; from?: string | 
   )
 }
 
-// Санта пишет открытку получателю. Получатель увидит её в день вручения, имя Санты не показывается
 export function CardComposer({
   groupId,
   card,
@@ -170,7 +168,6 @@ export function CardComposer({
   )
 }
 
-// Получатель: конверт открывается, открытка выезжает и падают снежинки
 export function CardReveal({ card, onClose }: { card: SantaCardData & { from: string | null }; onClose: () => void }) {
   const [stage, setStage] = useState<'closed' | 'open'>('closed')
   useEffect(() => {
@@ -198,7 +195,6 @@ export function CardReveal({ card, onClose }: { card: SantaCardData & { from: st
         ))}
       </div>
       <div className="card-reveal" onClick={(e) => e.stopPropagation()}>
-        {/* 1) клапан открывается, 2) листок выезжает, 3) конверт уходит вниз, 4) открытка раскрывается */}
         <div className="envelope" aria-hidden="true">
           <div className="envelope-back" />
           <div className={'envelope-letter postcard-' + card.design}>{emojiOf(card.design)}</div>

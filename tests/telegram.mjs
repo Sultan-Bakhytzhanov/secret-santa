@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict'
 import { sendTelegram, supportMessage, forwardSupport, almatyStamp } from '../server/telegram.js'
 
-// Без токена или чата ничего не отправляется
 assert.deepEqual(await sendTelegram('', 'x', { token: 't' }), { ok: false, skipped: true })
 assert.deepEqual(await sendTelegram('1', 'x', { token: '' }), { ok: false, skipped: true })
 
-// Сообщение: экранирование HTML, время по Алматы, длинный текст обрезается
 const msg = supportMessage({
   uid: 7,
   name: 'Ди <b>',
@@ -25,7 +23,6 @@ assert.match(msg, /05\.12\.2026 18:55 \(Алматы\)/)
 assert.equal(almatyStamp(new Date('2026-12-31T20:30:00Z')), '01.01.2027 01:30')
 assert(supportMessage({ uid: 1, name: 'a', email: 'b', body: 'x'.repeat(5000) }).length < 4096)
 
-// Отправка: правильный адрес и тело, токен не попадает в результат
 let sent
 const ok = await sendTelegram('-100500', 'hi', {
   token: 'SECRET',
@@ -39,7 +36,6 @@ assert.equal(sent.url, 'https://api.telegram.org/botSECRET/sendMessage')
 assert.equal(sent.body.chat_id, '-100500')
 assert.equal(sent.body.parse_mode, 'HTML')
 
-// Ошибки Telegram и сети не бросают исключений
 const errLog = console.error
 console.error = () => {}
 assert.deepEqual(
@@ -64,14 +60,13 @@ assert.deepEqual(
 )
 console.error = errLog
 
-// forwardSupport берёт чат из SUPPORT_CHAT_ID
 process.env.SUPPORT_CHAT_ID = '42'
 let chat
 await forwardSupport(
   { uid: 1, name: 'a', email: 'b', body: 'c' },
   {
     token: 't',
-    fetchImpl: async (u, o) => {
+    fetchImpl: async (_url, o) => {
       chat = JSON.parse(o.body).chat_id
       return { ok: true, json: async () => ({ ok: true, result: { message_id: 1 } }) }
     },

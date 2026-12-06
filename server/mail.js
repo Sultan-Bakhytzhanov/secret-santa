@@ -1,18 +1,11 @@
-// Отправка писем через HTTP API (Railway на тарифе Hobby закрывает обычный SMTP).
-// Провайдер выбирается переменными окружения:
-//   RESEND_API_KEY + MAIL_FROM  (например "Gifto <no-reply@gifto.kz>", домен подтверждён в Resend)
-//   BREVO_API_KEY  + MAIL_FROM  (адрес отправителя подтверждён в Brevo)
-// Без ключа письма не отправляются, а регистрация работает без кода.
 export const mailProvider = (env = process.env) =>
   env.RESEND_API_KEY && env.MAIL_FROM ? 'resend' : env.BREVO_API_KEY && env.MAIL_FROM ? 'brevo' : null
 
-// "Gifto <no-reply@x.kz>" -> { name: 'Gifto', email: 'no-reply@x.kz' }
 function parseFrom(from) {
   const m = String(from).match(/^\s*(.*?)\s*<([^>]+)>\s*$/)
   return m ? { name: m[1] || 'Gifto', email: m[2] } : { name: 'Gifto', email: String(from).trim() }
 }
 
-// Никогда не бросает исключение. Возвращает { ok } и пишет в лог только причину, без адреса и текста
 export async function sendMail({ to, subject, text, html }, { env = process.env, fetchImpl = fetch } = {}) {
   const provider = mailProvider(env)
   if (!provider) return { ok: false, skipped: true }

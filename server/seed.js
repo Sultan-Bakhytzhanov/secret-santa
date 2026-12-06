@@ -1,4 +1,3 @@
-// npm run seed: СТИРАЕТ все данные и создаёт демо заново. На рабочей базе не запускать
 import { db } from './db.js'
 import { insertDemo } from './demo.js'
 

@@ -1,6 +1,5 @@
 import { userPlace } from '../season-calendar'
-import { useLanguage } from '../language'
-import { translate, locale, tr } from '../language'
+import { useLanguage, translate, tr } from '../language'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api, type Group } from '../api'
@@ -20,7 +19,6 @@ const suggestions = () => [
 export default function Elf() {
   useLanguage()
 
-  // Диалог сохраняется на этом устройстве (localStorage, отдельно для каждого аккаунта), очищается корзиной и при выходе
   const { user } = useUser()
   const storeKey = 'gifto-elf:' + (user?.id ?? 0)
   const saved = (() => {
@@ -37,7 +35,6 @@ export default function Elf() {
     [mode, setMode] = useState<Mode | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('')
-  // «Идеи для моего получателя»: с groupId сервер добавляет эльфу вишлист получателя и бюджет группы
   const [params] = useSearchParams()
   const [recipientGroup, setRecipientGroup] = useState<number | null>(
     () => Number(params.get('group')) || saved?.group || null,
@@ -47,9 +44,7 @@ export default function Elf() {
       if (messages.length)
         localStorage.setItem(storeKey, JSON.stringify({ messages: messages.slice(-40), group: recipientGroup }))
       else localStorage.removeItem(storeKey)
-    } catch {
-      /* хранилище недоступно: диалог просто не сохранится */
-    }
+    } catch {}
   }, [messages, recipientGroup, storeKey])
   const [myGroups, setMyGroups] = useState<(Group & { recipientName: string | null })[]>([])
   const autoAsked = useRef(false)
@@ -81,20 +76,16 @@ export default function Elf() {
       active.current = false
     }
   }, [])
-  // Пришли по кнопке со страницы группы: сразу спрашиваем идеи
   useEffect(() => {
-    // Только по кнопке со страницы группы (?group=), а не при возврате к сохранённому диалогу
     if (params.get('group') && recipientGroup && !autoAsked.current) {
       autoAsked.current = true
       void send(recipientPrompt(), recipientGroup)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   useEffect(() => {
     if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight
   }, [messages, busy, error])
   useEffect(() => autoGrow(input.current), [draft])
-  // Открыли эльфа: поле ввода сразу активно
   useEffect(() => {
     requestAnimationFrame(() => input.current?.focus({ preventScroll: true }))
   }, [])
@@ -111,7 +102,6 @@ export default function Elf() {
       const r = await api<{ reply: string; mode: Mode }>('/elf', 'POST', {
         history: next.slice(-15),
         language: document.documentElement.lang,
-        // Ближайший праздник эльф выбирает по стране: её определяем по часовому поясу браузера
         timeZone: userPlace().timeZone,
         ...(groupId ? { groupId } : {}),
       })
@@ -129,7 +119,6 @@ export default function Elf() {
       pending.current = false
       if (active.current) {
         setBusy(false)
-        // Фокус обратно в поле, чтобы сразу задать следующий вопрос
         requestAnimationFrame(() => input.current?.focus())
       }
     }

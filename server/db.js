@@ -1,4 +1,3 @@
-// Встроенная в Node база SQLite (Node 22.13+), ничего не нужно компилировать
 import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
@@ -6,12 +5,10 @@ import path from 'node:path'
 import fs from 'node:fs'
 
 const dir = path.dirname(fileURLToPath(import.meta.url))
-// На Railway база лежит на томе: DATA_DIR, иначе путь тома, который Railway задаёт сам. Локально — корень проекта
 const dataDir = process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || path.join(dir, '..')
 fs.mkdirSync(dataDir, { recursive: true })
 export const db = new DatabaseSync(path.join(dataDir, 'santa.db'))
 db.exec('pragma journal_mode = WAL; pragma foreign_keys = ON;')
-// Как в better-sqlite3: db.transaction(fn)() выполняет fn целиком или откатывает
 db.transaction =
   (fn) =>
   (...args) => {
@@ -72,7 +69,6 @@ create table if not exists assignments (
 );
 `)
 
-// Additive migrations preserve existing rooms and assignments.
 for (const [table, column, definition] of [
   ['groups', 'budget_min', 'integer'],
   ['groups', 'draw_version', 'integer not null default 0'],
@@ -97,7 +93,6 @@ create index if not exists messages_group on messages(group_id,giver_id,id);
 create index if not exists notifications_user on notifications(user_id,seen,id);
 `)
 
-// ---------- спецификация API v4: только добавления, старые данные не трогаем ----------
 const hasColumn = (table, column) =>
   db
     .prepare(`pragma table_info(${table})`)
@@ -119,8 +114,6 @@ for (const [table, column, definition] of [
   if (!hasColumn(table, column)) db.exec(`alter table ${table} add column ${column} ${definition}`)
 }
 
-// Переписка пары хранится без отправителя: (группа, даритель, направление, текст).
-// Старая таблица из ночной доработки хранила sender_id у всех сообщений, переносим её один раз.
 if (!hasColumn('messages', 'direction')) {
   db.transaction(() => {
     db.exec(`
@@ -186,7 +179,6 @@ create table if not exists message_reactions (
 create table if not exists scheduler_log (key text primary key, done_at text not null default (datetime('now')));
 `)
 
-// Позиции вишлиста из ночной доработки жили JSON-строкой в users.wish_items. Переносим их в таблицу один раз
 for (const u of db.prepare("select id, wish_items from users where wish_items not in ('', '[]')").all()) {
   let items = []
   try {
@@ -201,17 +193,12 @@ for (const u of db.prepare("select id, wish_items from users where wish_items no
   })()
 }
 
-// ---------- чат поддержки: переписка пользователя с командой Gifto через Telegram-группу ----------
-// support_messages: сообщения пользователя (from_staff = 0) и ответы команды (from_staff = 1).
-// support_tg: какое сообщение в группе Telegram к какому пользователю относится, чтобы Reply нашёл адресата.
-// kv: мелкие настройки сервера, например offset long polling у бота
 db.exec(`
 create table if not exists support_messages (id integer primary key autoincrement, user_id integer not null references users(id) on delete cascade, body text not null, from_staff integer not null default 0, staff_name text not null default '', created_at text not null default (datetime('now')));
 create index if not exists support_messages_user on support_messages(user_id,id);
 create table if not exists support_tg (chat_id text not null, message_id integer not null, user_id integer not null references users(id) on delete cascade, primary key(chat_id,message_id));
 create table if not exists kv (key text primary key, value text not null);
 `)
-// Старые обращения (одна таблица support_tickets) переносим в переписку один раз
 if (!db.prepare("select 1 from kv where key = 'support_migrated'").get())
   db.transaction(() => {
     db.exec(
@@ -220,7 +207,6 @@ if (!db.prepare("select 1 from kv where key = 'support_migrated'").get())
     db.prepare("insert into kv (key, value) values ('support_migrated', '1')").run()
   })()
 
-// Imported corporate roster: invitations, not accounts or assignments.
 db.exec(`create table if not exists corporate_invites (
   id integer primary key autoincrement,
   group_id integer not null references groups(id) on delete cascade,
@@ -240,7 +226,6 @@ for (const [column, definition] of [
   )
     db.exec(`alter table groups add column ${column} ${definition}`)
 }
-// Лимит обычной группы стал 50 (решение Di 2026-12-06): старые обычные группы с лимитом 49 подтягиваем
 db.exec('update groups set capacity = 50 where corporate = 0 and capacity = 49')
 db.exec(`create table if not exists business_plans(user_id integer primary key references users(id) on delete cascade, expires integer not null);
 create table if not exists collections(id integer primary key, owner integer not null references users(id) on delete cascade,name text not null,purpose text not null,target integer not null,event_date text not null,closed integer not null default 0,code text not null unique);
@@ -249,8 +234,6 @@ create table if not exists moments(id integer primary key,group_id integer refer
 create table if not exists moment_comments(id integer primary key,post_id integer references moments(id) on delete cascade,user_id integer references users(id) on delete cascade,body text not null);
 create table if not exists moment_reactions(post_id integer references moments(id) on delete cascade,user_id integer references users(id) on delete cascade,kind integer not null,primary key(post_id,user_id,kind));`)
 
-// Открытка от Тайного Санты: пишется после жеребьёвки, получатель видит её в день вручения.
-// receiver_id хранится, чтобы после перезапуска жеребьёвки старая открытка не ушла новому получателю
 db.exec(`create table if not exists santa_cards (
   group_id integer not null references groups(id) on delete cascade,
   giver_id integer not null references users(id) on delete cascade,
@@ -262,13 +245,11 @@ db.exec(`create table if not exists santa_cards (
   primary key (group_id, giver_id)
 )`)
 
-// ---------- подтверждение почты и телефона, вход через Google и Telegram (server/identity.js) ----------
 for (const [column, definition] of [
   ['email_verified', 'integer not null default 0'],
   ['phone_verified', 'integer not null default 0'],
   ['google_sub', 'text'],
   ['telegram_id', 'text'],
-  // Уведомления в Telegram (server/tg-notify.js): включены по умолчанию, работают, когда есть telegram_id
   ['tg_notify', 'integer not null default 1'],
 ]) {
   if (!hasColumn('users', column)) db.exec(`alter table users add column ${column} ${definition}`)
@@ -278,5 +259,4 @@ create unique index if not exists users_google on users(google_sub) where google
 create unique index if not exists users_telegram on users(telegram_id) where telegram_id is not null;
 create table if not exists email_codes (email text primary key collate nocase, code_hash text not null, payload text not null, attempts integer not null default 0, expires_at integer not null, sent_at integer not null);
 `)
-// Демо-аккаунты считаем подтверждёнными
 db.exec("update users set email_verified = 1 where email like '%@demo.kz' and email_verified = 0")

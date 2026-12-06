@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { tr } from '../language'
 import { CATEGORIES } from '../data'
 
-// Свои категории хранятся прямо текстом рядом с кодами (books, tech…): всё, чего нет в CATEGORIES, считается своей
 export const CUSTOM_MAX = 40
 const customIcon = (no?: boolean) => (no ? '🚫' : '✨')
 export const categoryIcon = (k: string, no?: boolean) => CATEGORIES[k]?.[0] ?? customIcon(no)
@@ -35,7 +34,6 @@ export function CategoryChip({
   )
 }
 
-// Список чипсов: в режиме выбора показывает базовые категории, свои категории и кнопку «+»
 export default function CategoryChips({
   keys,
   selected,
@@ -63,7 +61,6 @@ export default function CategoryChips({
   const add = () => {
     const label = text.replace(/\s+/g, ' ').trim().slice(0, CUSTOM_MAX)
     if (label) {
-      // «книги» и «Книги» — это уже существующая категория, а не новая
       const known = Object.keys(CATEGORIES).find((c) => categoryLabel(c).toLowerCase() === label.toLowerCase())
       const k = known ?? label
       const dup = selected.find((x) => categoryLabel(x).toLowerCase() === label.toLowerCase())

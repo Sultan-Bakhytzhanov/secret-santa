@@ -1,10 +1,6 @@
-// «Идеи для моего получателя»: эльф видит вишлист получателя и бюджет группы.
-// Модели уходят только пожелания и бюджет: без имени, почты, телефона, адреса и названия группы.
-// Получатель не узнаёт, что его Санта спрашивал эльфа: запрос ничего не пишет в базу и не шлёт уведомлений.
 import { db } from './db.js'
 import { sizesOf, wishItemsOf } from './lib.js'
 
-// Подписи категорий опроса (коды из src/data.ts)
 const CATEGORY = {
   books: 'книги',
   boardgames: 'настольные игры',
@@ -46,7 +42,6 @@ export function budgetText(g) {
   return 'не задан'
 }
 
-// Данные для запроса или { error, status }
 export function recipientWishlist(gid, uid) {
   const g = db
     .prepare(`select g.* from groups g join memberships m on m.group_id = g.id where g.id = ? and m.user_id = ?`)
@@ -74,7 +69,6 @@ export function recipientWishlist(gid, uid) {
   }
 }
 
-// Дополнение к системному промпту
 export function recipientContext(w) {
   const lines = [
     `Бюджет группы: ${w.budget}.`,
@@ -97,7 +91,6 @@ export function recipientContext(w) {
   )
 }
 
-// Без ключа Claude: идеи из вишлиста и готовые подсказки по интересам
 const BY_LIKE = {
   книги: 'книга из списка желаний или сертификат книжного магазина',
   'настольные игры': 'настольная игра для компании',

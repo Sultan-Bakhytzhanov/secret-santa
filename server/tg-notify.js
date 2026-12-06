@@ -1,26 +1,16 @@
-// Уведомления в Telegram: копия колокольчика в личку бота тем, у кого привязан Telegram и включён tg_notify.
-//
-// Как не спамить:
-// - уведомление ждёт TG_NOTIFY_DELAY_MS (по умолчанию 30 с). Всё, что пришло за это время, уходит одним сообщением;
-// - перед отправкой берём только непрочитанные: прочитал на сайте, значит в Telegram не шлём;
-// - если у пользователя открыт сайт (есть поток SSE), в Telegram не шлём: колокольчик он и так видит;
-// - общая очередь не чаще ~20 сообщений в секунду (лимит Telegram 30), на 429 ждём retry_after.
-// Бот заблокирован пользователем (403) или чат недоступен (400 chat not found): выключаем tg_notify,
-// но telegram_id не трогаем, он нужен для входа через Telegram. Включить снова можно в профиле.
 import { db } from './db.js'
 import { callTelegram, esc as escapeHtml } from './telegram.js'
 import { isOnline } from './events.js'
 
 const DELAY = () => Number(process.env.TG_NOTIFY_DELAY_MS ?? 30_000)
 const GAP_MS = 50
-const pending = new Map() // uid -> { ids: number[], timer }
-let opts = {} // для тестов: token, fetchImpl
+const pending = new Map()
+let opts = {}
 
 export const setTelegramNotifyOptions = (o) => {
   opts = o || {}
 }
 
-// Ссылка на сайт для кнопки. Без публичного адреса кнопку не ставим: Telegram не примет localhost
 export function siteBase() {
   const u =
     process.env.PUBLIC_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : '')
@@ -29,7 +19,6 @@ export function siteBase() {
 
 const enabled = () => !!(opts.token ?? process.env.TELEGRAM_BOT_TOKEN) && process.env.TG_NOTIFY !== '0'
 
-// Вызывается из notify() после записи уведомления
 export function queueTelegram(uid, notificationId) {
   if (!enabled()) return
   const u = db.prepare('select telegram_id, tg_notify from users where id = ?').get(uid)
@@ -56,7 +45,6 @@ const ICONS = {
   removed: '🚪',
 }
 
-// Текст и кнопка. Тексты уведомлений и так анонимны: Санта в них не раскрывается
 export function buildMessage(rows) {
   const base = siteBase()
   const line = (n) => `${ICONS[n.kind] || '🔔'} ${escapeHtml(n.body)}`
@@ -71,7 +59,6 @@ export function buildMessage(rows) {
       `<b>Gifto: ${rows.length} ${plural(rows.length)}</b>\n` +
       shown.map(line).join('\n') +
       (rows.length > shown.length ? `\n…и ещё ${rows.length - shown.length}` : '')
-    // Всё про один экран: открываем его, иначе список уведомлений
     const links = new Set(rows.map((r) => r.link || ''))
     link = links.size === 1 && rows[0].link ? rows[0].link : '/notifications'
   }
@@ -105,7 +92,6 @@ export async function flush(uid) {
   return send(uid, u.telegram_id, text, extra)
 }
 
-// Общая очередь отправки, по одному сообщению
 let chain = Promise.resolve()
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 function send(uid, chatId, text, extra) {
@@ -135,7 +121,6 @@ function send(uid, chatId, text, extra) {
   return job
 }
 
-// Для тестов и остановки процесса: отправить всё, что ждёт, сразу
 export async function flushAll() {
   return Promise.all([...pending.keys()].map((uid) => flush(uid)))
 }

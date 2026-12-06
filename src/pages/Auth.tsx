@@ -1,5 +1,4 @@
-import { useLanguage } from '../language'
-import { translate, locale, language } from '../language'
+import { useLanguage, translate, language } from '../language'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, token, type AuthOptions, type User } from '../api'
@@ -7,7 +6,6 @@ import { takeAfterLogin, useUser } from '../App'
 import { Avatar, Icon, ICONS } from '../components/ui'
 import { GiftoLogo } from '../components/GiftoIntro'
 
-// Демо-аккаунты из npm run seed, пароль у всех 123456
 const demo = () => [
   { name: 'Тимур', note: translate('организатор'), email: 'timur@demo.kz', avatar: 'bell' },
   { name: 'Айгерим', note: '', email: 'aigerim@demo.kz', avatar: 'snow' },
@@ -19,14 +17,12 @@ export default function Auth() {
   useLanguage()
 
   const [mode, setMode] = useState<'choice' | 'login' | 'register' | 'code'>('choice')
-  // Регистрация с кодом из письма: почта, на которую ушёл код
   const [pendingEmail, setPendingEmail] = useState('')
   const [code, setCode] = useState('')
   const [providers, setProviders] = useState<AuthOptions>({ google: false, telegram: false, emailCode: false })
   const [showPassword, setShowPassword] = useState(false)
   const [f, setF] = useState({ name: '', phone: '', email: '', address: '', password: '' })
   const [confirmPassword, setConfirmPassword] = useState('')
-  // Демо-вход: в разработке всегда, на сервере — пока там включён SEED_DEMO=1 (до защиты)
   const [demoOn, setDemoOn] = useState(import.meta.env.DEV)
   useEffect(() => {
     fetch('/api/health')
@@ -37,14 +33,12 @@ export default function Auth() {
       })
       .catch(() => {})
   }, [])
-  // Возврат после входа через Google или Telegram: /auth#login=<одноразовый код> или #authError=<текст>
   useEffect(() => {
     const h = new URLSearchParams(window.location.hash.slice(1))
     if (!h.has('login') && !h.has('authError')) return
     window.history.replaceState(null, '', window.location.pathname)
     if (h.get('authError')) setErr(h.get('authError')!)
     else void enter('/auth/exchange', { code: h.get('login') })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const mismatch = mode === 'register' && confirmPassword !== f.password
   const [err, setErr] = useState('')
@@ -290,7 +284,6 @@ export default function Auth() {
   )
 }
 
-// Вход через Google и Telegram: обычные ссылки, дальше сервер сам ведёт через страницу провайдера
 function SocialLogin({ providers }: { providers: AuthOptions }) {
   if (!providers.google && !providers.telegram) return null
   return (
@@ -332,9 +325,6 @@ type TgLogin = {
 }
 const tgLogin = () => (window as unknown as { Telegram?: { Login?: TgLogin } }).Telegram?.Login
 
-// Своя кнопка Telegram в том же виде, что и Google. Окно входа открывает официальный скрипт Telegram
-// (Telegram.Login.auth), а подписанные данные уходят на тот же /api/auth/telegram/widget, что и у виджета.
-// Если скрипт не загрузился или нет id бота, показываем стандартный виджет, чтобы вход не пропал
 function TelegramButton({ bot, botId }: { bot: string; botId: number | null }) {
   const [ready, setReady] = useState(!!tgLogin())
   const [failed, setFailed] = useState(false)
@@ -368,8 +358,6 @@ function TelegramButton({ bot, botId }: { bot: string; botId: number | null }) {
   )
 }
 
-// Официальная кнопка Telegram Login Widget (запасной вариант). После входа Telegram сам вернёт на /api/auth/telegram/widget
-// с подписанными данными. Домен сайта должен быть указан у бота в @BotFather → Bot Settings → Domain
 function TelegramWidget({ bot }: { bot: string }) {
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -382,7 +370,6 @@ function TelegramWidget({ bot }: { bot: string }) {
     s.setAttribute('data-size', 'large')
     s.setAttribute('data-radius', '26')
     s.setAttribute('data-userpic', 'false')
-    // Разрешить боту писать в личку: туда приходят уведомления
     s.setAttribute('data-request-access', 'write')
     s.setAttribute('data-lang', 'ru')
     s.setAttribute('data-auth-url', window.location.origin + '/api/auth/telegram/widget')

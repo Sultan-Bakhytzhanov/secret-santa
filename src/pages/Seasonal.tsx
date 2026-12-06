@@ -186,7 +186,6 @@ export function Collections() {
         {err && <div className="error">{translate(err)}</div>}
         {!id ? (
           <>
-            {/* Тестировщики не поняли, что такое складчина: объясняем на самой странице */}
             <div className="card stack collection-intro">
               <strong>{tr('Что такое складчина', 'Ортақ жинақ деген не', 'What is a gift collection')}</strong>
               <p className="muted small">
@@ -377,7 +376,6 @@ type Post = {
   comments: { id: number; name: string; body: string }[]
   reactions: { count: number; mine: boolean }[]
 }
-// Фото поста грузится отдельным запросом и один раз: лента обновляется без тяжёлых картинок
 const photoCache = new Map<string, Promise<string>>()
 function MomentPhoto({ path }: { path: string }) {
   const [src, S] = useState('')
@@ -454,7 +452,6 @@ export function Moments() {
       Q(false)
     }
   }
-  // Фото с телефона обычно весит мегабайты: уменьшаем до 1280 px и JPEG прямо в браузере
   async function choose(e: ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0]
     e.target.value = ''

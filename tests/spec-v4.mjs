@@ -1,6 +1,3 @@
-// Проверка адресов из «Спецификации API» v4 настоящими HTTP-запросами.
-// Поднимает server/index.js на временной базе и свободном порту, проходит сценарий и всё удаляет.
-// Запуск: npm run test:spec
 import { spawn } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -50,7 +47,6 @@ async function waitForServer() {
 try {
   await waitForServer()
 
-  // ---------- регистрация и ошибки ----------
   const names = ['Тимур', 'Айгерим', 'Марат', 'Дана', 'Ерлан']
   const users = []
   for (const [i, name] of names.entries()) {
@@ -66,7 +62,6 @@ try {
   assert.equal(r.data.code, 'unauthorized')
   step('регистрация, 409 на занятую почту, 401 с code')
 
-  // ---------- профиль ----------
   let me = ok(
     await call('PATCH', '/me', aigerim.token, {
       dontGift: 'Ничего с запахом',
@@ -81,7 +76,6 @@ try {
   assert.equal(r.data.field, 'name')
   step('PATCH /me: dontGift, sizes, пустое имя 400')
 
-  // ---------- вишлист ----------
   const item = ok(await call('POST', '/wishlist', aigerim.token, { title: 'Шарф', comment: 'Без шерсти' }), 201)
   assert.deepEqual(Object.keys(item).sort(), ['comment', 'id', 'image', 'price', 'title', 'url'])
   ok(await call('POST', '/wishlist', aigerim.token, { title: 'Каркассон', url: 'https://kaspi.kz/x' }), 201)
@@ -93,10 +87,9 @@ try {
   let list = ok(await call('GET', '/wishlist', aigerim.token))
   assert.equal(list.length, 2)
   assert.equal(list[0].comment, 'Зелёный')
-  assert.equal(ok(await call('GET', '/me', aigerim.token)).wishItems.length, 2) // старое поле видит то же
+  assert.equal(ok(await call('GET', '/me', aigerim.token)).wishItems.length, 2)
   step('вишлист: POST 201, PATCH, чужая позиция 404, ссылка только http(s)')
 
-  // ---------- группа ----------
   r = await call('POST', '/groups', timur.token, { name: 'Офис', budgetMin: 20000, budget: 10000 })
   assert.equal(r.status, 400)
   assert.equal(r.data.field, 'budgetMin')
@@ -127,8 +120,6 @@ try {
   )
   step('PATCH группы: только организатор')
 
-  // ---------- исключения ----------
-  // Марат не дарит никому и никто не дарит Марату: всё против него
   let ex = ok(
     await call('PUT', `/groups/${g.id}/exclusions`, timur.token, {
       sets: [
@@ -152,7 +143,6 @@ try {
   assert.equal(r.status, 400)
   step('исключения наборами: feasible, problem, 422 draw_impossible')
 
-  // ---------- группа до жеребьёвки ----------
   let full = ok(await call('GET', `/groups/${g.id}`, aigerim.token))
   assert.equal(full.recipient, null)
   assert.equal(full.myStatus, null)
@@ -160,7 +150,6 @@ try {
   assert.equal(full.exclusions, null)
   assert.equal(full.membersList.find((m) => m.id === aigerim.id).wishCount, 2)
 
-  // ---------- жеребьёвка ----------
   assert.equal((await call('POST', `/groups/${g.id}/draw`, aigerim.token)).status, 403)
   ok(await call('POST', `/groups/${g.id}/draw`, timur.token))
   assert.equal((await call('POST', `/groups/${g.id}/draw`, timur.token)).status, 409)
@@ -188,18 +177,15 @@ try {
   assert.ok(!n.items[0].text.includes(recipientOf['Айгерим']), 'в draw_done нет имени получателя')
   step('жеребьёвка: 403, 409, у всех свой получатель, исключения соблюдены, progress только организатору')
 
-  // ---------- старый ответ без заголовка остаётся прежним ----------
   const legacy = ok(await call('GET', `/groups/${g.id}`, timur.token, undefined, false))
   assert.equal(typeof legacy.progress, 'number')
   assert.ok(Array.isArray(legacy.exclusions) && legacy.exclusions.every((x) => 'giver' in x))
   assert.ok(Array.isArray(ok(await call('GET', '/notifications', timur.token, undefined, false))))
   step('без X-Api-Version: 4 старые ответы не изменились')
 
-  // ---------- главная ----------
   const cards = ok(await call('GET', '/groups', aigerim.token))
   assert.equal(cards[0].myRecipient.name, recipientOf['Айгерим'])
 
-  // ---------- статусы ----------
   ok(await call('POST', `/groups/${g.id}/status`, aigerim.token, { purchased: true }))
   const st = ok(await call('POST', `/groups/${g.id}/status`, marat.token, { received: true }))
   assert.deepEqual(st, { purchased: false, received: true })
@@ -208,7 +194,6 @@ try {
   assert.deepEqual(full.progress, { total: 5, purchased: 1, received: 1 })
   step('POST /status: purchased, received, прогресс у организатора')
 
-  // ---------- чаты ----------
   const santaOfAigerim = users.find((u) => recipientOf[u.name] === 'Айгерим')
   let page = ok(await call('GET', `/groups/${g.id}/chats/santa`, aigerim.token))
   assert.deepEqual(page.peer, { name: 'Тайный Санта', avatar: 'santa' })
@@ -243,7 +228,7 @@ try {
   assert.equal(page.messages.length, 1)
   assert.equal(page.messages[0].kind, 'sticker')
   assert.equal(page.peer.name, 'Айгерим')
-  await new Promise((r) => setTimeout(r, 1100)) // лимит: одно сообщение в секунду с человека
+  await new Promise((r) => setTimeout(r, 1100))
   ok(await call('POST', `/groups/${g.id}/chats/group`, dana.token, { text: 'Всем привет' }), 201)
   page = ok(await call('GET', `/groups/${g.id}/chats/group`, timur.token))
   assert.equal(page.messages[0].author.name, 'Дана')
@@ -251,7 +236,6 @@ try {
   assert.equal((await call('GET', `/groups/${g.id}/chats/nope`, timur.token)).status, 400)
   step('чаты: анонимность пары, unread, стикер, 429, ?after, общий чат с автором')
 
-  // ---------- уведомления прочитаны ----------
   assert.equal(
     ok(await call('POST', '/notifications/read', aigerim.token, { ids: [aNotes.items[0].id] })).unread,
     aNotes.unread - 1,
@@ -259,12 +243,10 @@ try {
   assert.equal(ok(await call('POST', '/notifications/read', aigerim.token)).unread, 0)
   step('notifications/read по ids и все сразу')
 
-  // ---------- напоминание ----------
   assert.equal(ok(await call('POST', `/groups/${g.id}/remind`, timur.token)).sent, 5)
   assert.equal((await call('POST', `/groups/${g.id}/remind`, timur.token)).status, 429)
   step('remind: всем 5, повтор 429')
 
-  // ---------- перезапуск ----------
   r = await call('POST', `/groups/${g.id}/redraw`, timur.token, { remove: [timur.id] })
   assert.equal(r.status, 400)
   ok(await call('POST', `/groups/${g.id}/redraw`, timur.token, { remove: [erlan.id] }))
@@ -277,7 +259,6 @@ try {
   assert.equal((await call('GET', `/groups/${g.id}`, erlan.token)).status, 404)
   step('redraw: убрать участника, пары и статусы сброшены, общий чат остался')
 
-  // ---------- поток событий /events ----------
   assert.equal((await fetch(base + '/events')).status, 401)
   assert.equal((await fetch(base + '/events?ticket=nope')).status, 401)
   const { ticket } = ok(await call('POST', '/events/ticket', aigerim.token))
@@ -314,7 +295,7 @@ try {
     }
     throw new Error('нет события: ' + what)
   }
-  await new Promise((r) => setTimeout(r, 1100)) // лимит 1 сообщение в секунду
+  await new Promise((r) => setTimeout(r, 1100))
   ok(await call('POST', `/groups/${g.id}/chats/group`, timur.token, { text: 'Всем привет ещё раз' }), 201)
   let ev = await waitEvent((e) => e.type === 'message' && e.thread === 'group', 'общий чат')
   assert.deepEqual(ev, { type: 'message', groupId: g.id, thread: 'group', change: 'new' })
@@ -333,8 +314,7 @@ try {
   ctrl.abort()
   step('events: билет, 401, message с thread получателя без id, notification, group')
 
-  // ---------- раскрытие ----------
-  assert.equal((await call('POST', `/groups/${g.id}/reveal`, timur.token)).status, 409) // день не настал
+  assert.equal((await call('POST', `/groups/${g.id}/reveal`, timur.token)).status, 409)
   assert.equal((await call('GET', `/groups/${g.id}/reveal`, aigerim.token)).status, 409)
   assert.equal((await call('POST', `/groups/${g.id}/reveal`, timur.token, { force: true })).status, 409)
   const tempDb = new DatabaseSync(join(dataDir, 'santa.db'))
@@ -351,7 +331,6 @@ try {
   assert.equal(ok(await call('GET', `/groups/${g.id}`, aigerim.token, undefined, false)).status, 'drawn')
   step('reveal: дата и отдельное согласие всех участников; force не обходит защиту')
 
-  // ---------- неизвестный адрес ----------
   r = await call('GET', '/nope', timur.token)
   assert.equal(r.status, 404)
   assert.equal(r.data.code, 'not_found')

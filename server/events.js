@@ -1,14 +1,7 @@
-// Поток событий /api/events (SSE). Один процесс, подписчики хранятся в памяти.
-// События только сигнализируют «есть новое» и не несут текста, имён и id людей:
-// фронт по событию делает тот же запрос, что и при опросе. Опрос остаётся запасным вариантом.
-//   message      { groupId, thread, change }  thread с точки зрения получателя: group | recipient | santa
-//   notification { unread }
-//   group        { groupId, status }
-//   support      { change }  новое сообщение в чате поддержки (server/support.js)
 import { randomBytes } from 'node:crypto'
 import { db } from './db.js'
 
-const clients = new Map() // userId -> Set<res>
+const clients = new Map()
 const PING_MS = 25000
 
 export const isOnline = (uid) => !!clients.get(uid)?.size
@@ -19,7 +12,6 @@ export function subscribe(uid, req, res) {
     'Content-Type': 'text/event-stream; charset=utf-8',
     'Cache-Control': 'no-cache, no-transform',
     Connection: 'keep-alive',
-    // Прокси (Railway, nginx) не должны копить поток в буфере
     'X-Accel-Buffering': 'no',
   })
   res.write('retry: 3000\n: connected\n\n')
@@ -35,8 +27,6 @@ export function subscribe(uid, req, res) {
   })
 }
 
-// Завершение процесса: закрыть все потоки, иначе server.close() ждёт их вечно.
-// Браузер сам переподключится к новому деплою (retry: 3000)
 export function closeAllStreams() {
   for (const set of clients.values()) for (const res of set) res.end()
   clients.clear()
@@ -47,15 +37,12 @@ export function publish(uids, event) {
   for (const uid of new Set([].concat(uids))) for (const res of clients.get(uid) || []) res.write(line)
 }
 
-// ---------- кому и что слать ----------
 const membersOf = (gid) =>
   db
     .prepare('select user_id from memberships where group_id = ?')
     .all(gid)
     .map((r) => r.user_id)
 
-// Что-то изменилось в чате: новое сообщение, удаление, реакция.
-// Общий чат: всем участникам. Чат пары: дарителю thread recipient, получателю thread santa
 export function chatChanged(gid, giverId, change = 'new') {
   if (giverId == null) return publish(membersOf(gid), { type: 'message', groupId: gid, thread: 'group', change })
   const a = db.prepare('select receiver_id from assignments where group_id = ? and giver_id = ?').get(gid, giverId)
@@ -74,11 +61,7 @@ export function notificationsChanged(uid) {
   publish(uid, { type: 'notification', unread: n })
 }
 
-// ---------- вход в поток ----------
-// EventSource не умеет заголовки. Чтобы постоянный токен не попадал в логи адресов,
-// фронт сначала берёт одноразовый билет на минуту: POST /api/events/ticket, затем GET /api/events?ticket=…
-// Вариант из спецификации ?token= тоже работает.
-const tickets = new Map() // ticket -> { uid, exp }
+const tickets = new Map()
 export function issueTicket(uid) {
   const now = Date.now()
   for (const [k, t] of tickets) if (t.exp < now) tickets.delete(k)

@@ -1,5 +1,4 @@
-import { translate, locale } from './language'
-// Категории опроса. Код хранится в базе, эмодзи и подпись только на фронте.
+import { translate } from './language'
 const rawCategories: Record<string, [string, string]> = {
   books: ['📚', 'Книги'],
   boardgames: ['🎲', 'Настолки'],

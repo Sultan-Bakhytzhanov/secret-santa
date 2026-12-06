@@ -1,4 +1,3 @@
-// Uses a temporary database; Express and bcrypt are mocked, not HTTP integration.
 import { mkdtempSync, mkdirSync, copyFileSync, readFileSync, writeFileSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,7 +8,6 @@ const root = fileURLToPath(new URL('../', import.meta.url)),
 try {
   mkdirSync(join(tmp, 'server'))
   writeFileSync(join(tmp, 'package.json'), '{"type":"module"}')
-  // Настоящие пакеты (например, @anthropic-ai/sdk для elf.js) берутся из node_modules проекта
   symlinkSync(join(root, 'node_modules'), join(tmp, 'node_modules'), 'junction')
   for (const f of [
     'db.js',

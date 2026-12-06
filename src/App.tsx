@@ -25,8 +25,6 @@ type Ctx = { lang: ReturnType<typeof language>; user: User | null; setUser: (u: 
 const UserCtx = createContext<Ctx>({ lang: 'ru', user: null, setUser: () => {} })
 export const useUser = () => useContext(UserCtx)
 
-// Куда вернуть после входа: человек открыл приглашение (например, по QR) без аккаунта.
-// sessionStorage переживает переход на Google и Telegram и обратно
 const AFTER_LOGIN = 'gifto-after-login'
 export const takeAfterLogin = () => {
   const p = sessionStorage.getItem(AFTER_LOGIN)
@@ -44,19 +42,16 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null)
   const [prefs] = usePreferences()
   const loc = useLocation()
-  // Откуда пришли: от этого зависит, с какой стороны въезжает новая страница
   const lastPath = useRef(loc.pathname)
   const nav = useMemo(() => navDirection(lastPath.current, loc.pathname), [loc.pathname])
   useEffect(() => {
     lastPath.current = loc.pathname
   }, [loc.pathname])
-  // Фоны вкладок грузим заранее, чтобы при первом переходе страница не мигала пустым фоном
   useEffect(() => {
     for (const name of ['home', 'chat', 'profile']) new Image().src = `/gifto/${name}.webp`
   }, [])
   const calendar = useCalendarClock()
   const { season } = calendar
-  // Заставка один раз за сессию вкладки: при перезагрузке и при входе по прямой ссылке (/g/1, /chats…) её нет
   const [intro, setIntro] = useState(() => {
     const show =
       season === 'winter' &&

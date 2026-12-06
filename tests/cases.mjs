@@ -49,7 +49,6 @@ assert.equal(call('get', '/api/me', T[0]).data.avatar, avatar)
 assert.equal(call('patch', '/api/me', T[0], { avatar: 'tree' }).status, 200)
 assert.equal(call('get', '/api/me', T[0]).data.avatar, 'tree')
 assert.equal(call('patch', '/api/me', T[0], { wishNote: 'hello' }).status, 200)
-// Свои категории вишлиста: обрезка пробелов и длины, без пустых и повторов, только строки
 {
   const r = call('patch', '/api/me', T[0], {
     likes: ['books', '  Аниме  ', 'Аниме', '', 5, 'x'.repeat(60)],
@@ -83,7 +82,6 @@ assert.equal(call('patch', p + '/exchange', T[15], { received: true }).status, 4
 const pair = pairs[0],
   giver = T[users.findIndex((u) => u.user.id === pair.giver_id)],
   receiver = T[users.findIndex((u) => u.user.id === pair.receiver_id)]
-// Открытка от Санты: пишет только даритель, получатель видит её только с дня вручения и без имени
 {
   const notCards = () =>
     db
@@ -111,7 +109,6 @@ db.prepare("update groups set exchange_date='2020-01-01' where id=?").run(g.id)
     design: 'snow',
     from: null,
   })
-  // Планировщик в день вручения присылает уведомление один раз, без имени Санты
   const { tick } = await import('./server/scheduler.js')
   tick(new Date('2026-12-06T07:00:00Z'))
   tick(new Date('2026-12-06T08:00:00Z'))
@@ -123,7 +120,6 @@ db.prepare("update groups set exchange_date='2020-01-01' where id=?").run(g.id)
       .get(users[T.indexOf(receiver)].user.id)
       .body.includes(giverName),
   )
-  // Другие участники открытку не видят
   const other = T[users.findIndex((u) => u.user.id !== pair.giver_id && u.user.id !== pair.receiver_id)]
   assert.equal(call('get', p, other).data.santaCard?.body === 'С Новым годом, друг!', false)
 }
@@ -138,7 +134,6 @@ assert.equal(call('patch', p + '/exchange', giver, { revealConsent: false }).sta
 assert.equal(call('get', p, receiver).data.santa, null)
 assert.equal(call('get', p, receiver).data.santaCard.from, null)
 console.log('PASS: exchange date gate, consent, progress, outsider denial, Santa card')
-// Реакции: переключение, счётчик и mine без user_id, границы чатов, каскад при удалении сообщения
 assert.equal(call('post', p + '/chats/general', T[1], { body: 'react me' }).status, 200)
 const rmid = call('get', p + '/chats/general', T[1]).data.at(-1).id
 const react = (tok, kind, id, emoji) => call('post', p + '/chats/' + kind + '/' + id + '/reactions', tok, { emoji })
@@ -167,7 +162,6 @@ assert.deepEqual(Object.keys(pr[0]).sort(), ['count', 'emoji', 'mine'])
 assert.equal(call('delete', p + '/chats/general/' + rmid, T[1]).status, 200)
 assert.equal(db.prepare('select count(*) as n from message_reactions where message_id = ?').get(rmid).n, 0)
 console.log('PASS: reactions toggle, counts without user ids, chat scope, cascade on delete')
-// Поддержка: при заданном боте и упавшем Telegram обращение всё равно сохраняется и форма получает 200
 {
   const realFetch = globalThis.fetch
   const errLog = console.error
@@ -192,7 +186,6 @@ console.log('PASS: reactions toggle, counts without user ids, chat scope, cascad
   console.log('PASS: support ticket saved and forwarded, Telegram failure does not break the form')
 }
 {
-  // Чат поддержки: сообщение уходит в группу, Reply из группы возвращается пользователю
   const { handleUpdate } = await import('./server/support.js')
   const realFetch = globalThis.fetch
   const calls = []
@@ -214,13 +207,11 @@ console.log('PASS: reactions toggle, counts without user ids, chat scope, cascad
   assert.match(fwd.body.text, new RegExp('#u' + uid))
   assert.match(fwd.body.text, /Не открывается группа &lt;b&gt;/)
   assert.match(fwd.body.text, /Reply/)
-  // Второе сообщение подряд без страницы и подсказки
   call('post', '/api/support/messages', T[2], { body: 'И ещё' })
   await new Promise((res) => setTimeout(res, 20))
   assert.doesNotMatch(calls.filter((c) => c.method === 'sendMessage')[1].body.text, /Reply/)
   const chat = { id: -100777, type: 'supergroup' }
   const staff = { id: 9, is_bot: false, first_name: 'Ди' }
-  // Reply на пересланное сообщение (message_id 500)
   assert.equal(
     await handleUpdate({
       update_id: 1,
@@ -228,7 +219,6 @@ console.log('PASS: reactions toggle, counts without user ids, chat scope, cascad
     }),
     'delivered',
   )
-  // Reply на ответ команды тоже доходит, как и Reply на текст с меткой #u
   assert.equal(
     await handleUpdate({
       update_id: 2,
@@ -249,7 +239,6 @@ console.log('PASS: reactions toggle, counts without user ids, chat scope, cascad
     }),
     'delivered',
   )
-  // Чужой чат, сообщение без Reply, неизвестный адресат, бот, фото без подписи
   assert.equal(
     await handleUpdate({
       message: { message_id: 1, chat: { id: 5 }, from: staff, text: 'x', reply_to_message: { message_id: 500 } },
@@ -276,7 +265,6 @@ console.log('PASS: reactions toggle, counts without user ids, chat scope, cascad
     'no-text',
   )
   assert(calls.some((c) => c.method === 'setMessageReaction' && c.body.message_id === 900))
-  // Пользователь видит переписку и уведомление; открыл чат — уведомления прочитаны
   const n = db.prepare("select * from notifications where user_id = ? and kind = 'support'").all(uid)
   assert.equal(n.length, 3)
   assert.equal(n[0].link, '/support')
@@ -298,7 +286,6 @@ console.log('PASS: reactions toggle, counts without user ids, chat scope, cascad
       .c,
     0,
   )
-  // Другой пользователь чужую переписку не видит; лимит частоты
   assert.equal(call('get', '/api/support/messages', T[3]).data.length, 0)
   assert.equal(call('post', '/api/support/messages', T[3], { body: '' }).status, 400)
   for (let i = 0; i < 10; i++) call('post', '/api/support/messages', T[4], { body: 'спам ' + i })
@@ -309,12 +296,10 @@ console.log('PASS: reactions toggle, counts without user ids, chat scope, cascad
   globalThis.fetch = realFetch
   console.log('PASS: support chat forwards to Telegram, Reply comes back with a notification, anonymity of staff names')
 }
-// Merged routes, with the existing fake Express harness and a temporary SQLite database.
 assert.equal(call('post', '/api/groups', T[0], { name: 'Corporate', corporate: true, capacity: 200 }).status, 403)
 assert.equal(call('post', '/api/business/demo', T[0]).status, 200)
 assert.equal(call('post', '/api/groups', T[0], { name: 'Corporate', corporate: true, capacity: 201 }).status, 400)
 assert.equal(call('post', '/api/groups', T[0], { name: 'Corporate', corporate: true, capacity: 50 }).status, 400)
-// Обычная группа: лимит 50, присланный capacity игнорируется
 {
   const plain = call('post', '/api/groups', T[0], { name: 'Plain', capacity: 120 }).data
   assert.equal(plain.capacity, 50)
@@ -345,7 +330,6 @@ assert.equal(call('delete', p + '/moments/' + post.id, T[2]).status, 403)
 assert.equal(call('put', p + '/moments/' + post.id + '/reaction', T[2], { kind: 0, active: true }).status, 200)
 assert.equal(call('post', p + '/moments/' + post.id + '/comments', T[2], { body: 'Nice' }).status, 200)
 assert.equal(call('get', p + '/moments', T[0]).data[0].reactions[0].count, 1)
-// Фото не уходит в ленту, а отдаётся отдельным запросом
 {
   const png = 'data:image/png;base64,' + Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0]).toString('base64')
   assert.equal(call('post', p + '/moments', T[1], { body: 'С фото', photo: png }).status, 200)
@@ -365,7 +349,6 @@ assert.equal(call('get', p + '/reveal', T[0]).data.length, 15)
 assert.equal(db.prepare('pragma integrity_check').get().integrity_check, 'ok')
 assert.equal(db.prepare('pragma foreign_key_check').all().length, 0)
 console.log('PASS: business cap and entitlement, contributions, memories and unanimous group reveal')
-// Corporate roster, voluntary exit, organizer deletion and account lifecycle.
 const rp = '/api/groups/' + corp.id
 const rows = Array.from({ length: 55 }, (_, i) => ({ name: 'Employee ' + i, email: `employee${i}@test.invalid` }))
 rows[0] = { name: 'Test 1', email: '1@test.invalid' }
@@ -401,7 +384,6 @@ assert.equal(call('post', rp + '/chats/recipient', T[1], { body: 'private previo
 assert.equal(call('post', rp + '/chats/general', T[1], { body: 'keep common history' }).status, 200)
 assert.equal(call('patch', rp + '/progress', T[1], { purchased: true }).status, 200)
 assert.equal(call('post', rp + '/leave', T[15]).status, 404)
-// После жеребьёвки выйти нельзя (решение Di): уход сломал бы пары. Организатор перезапускает без участника
 assert.equal(call('post', rp + '/leave', T[1]).status, 409)
 assert.equal(call('get', rp, T[0]).data.status, 'drawn')
 assert.equal(call('post', rp + '/reset', T[0]).status, 200)
@@ -427,7 +409,6 @@ assert.equal(call('delete', rp, T[0]).status, 404)
 assert.equal(call('delete', rp, newOwner).status, 200)
 assert.equal(call('get', rp, T[1]).status, 404)
 assert.equal(db.prepare('select count(*) n from corporate_invites where group_id=?').get(corp.id).n, 0)
-// Exercise actual 50-person corporate membership, not only imported roster length.
 const big = call('post', '/api/groups', T[0], {
   name: 'Corporate 51',
   corporate: true,
@@ -460,7 +441,6 @@ const solo = call('post', '/api/groups', T[0], { name: 'Solo' }).data
 assert.equal(call('post', '/api/groups/' + solo.id + '/leave', T[0]).status, 200)
 assert.equal(db.prepare('select count(*) n from groups where id=?').get(solo.id).n, 0)
 console.log('PASS: 51 real registered members, reserved seats, full corporate draw, group and empty-room deletion')
-// Удаление аккаунта: после жеребьёвки нельзя (решение Di), до неё роль организатора переходит другому
 const g2 = call('post', '/api/groups', T[1], { name: 'Account deletion', date: '2099-12-25' }).data
 const p2 = '/api/groups/' + g2.id
 for (const t of [T[2], T[3], T[4]]) assert.equal(call('post', '/api/groups/join', t, { code: g2.code }).status, 200)
@@ -494,7 +474,6 @@ console.log(
   'PASS: corporate roster (55 entries), permissions, validation, duplicate handling, capacity, join status; no leave or account deletion after the draw, role transfer, group deletion, account deletion before the draw',
 )
 {
-  // Регистрация с кодом из письма, телефон без дублей
   const realFetch = globalThis.fetch
   const tick = () => new Promise((r) => setTimeout(r, 30))
   const mails = []
@@ -529,7 +508,6 @@ console.log(
   assert.equal(ok.data.user.emailVerified, true)
   assert.equal(ok.data.user.phoneVerified, false)
   assert.equal(call('post', '/api/register/confirm', '', { email: 'code@test.invalid', code }).status, 410)
-  // Тот же номер в другом формате занят; кривой номер не принимаем
   const dup = call('post', '/api/register', '', { ...form, email: 'dup@test.invalid', phone: '+7 701 1234567' })
   assert.equal(dup.status, 409)
   assert.equal(dup.data.field, 'phone')
@@ -538,7 +516,6 @@ console.log(
   delete process.env.RESEND_API_KEY
   delete process.env.MAIL_FROM
 
-  // Вход через Google и Telegram: редирект, обмен кода на id_token, подпись по JWKS
   const crypto = await import('node:crypto')
   const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 })
   const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'k1', alg: 'RS256', use: 'sig' }
@@ -581,7 +558,6 @@ console.log(
     telegramBotId: null,
     emailCode: false,
   })
-  // Google с почтой существующего аккаунта: входим в него и привязываем
   const g = await signIn('google', {
     iss: 'https://accounts.google.com',
     aud: 'gid.apps.googleusercontent.com',
@@ -597,15 +573,13 @@ console.log(
   const gl = login(g.to)
   assert.equal(gl.data.user.id, users[5].user.id)
   assert.equal(gl.data.user.googleLinked, true)
-  assert.equal(login(g.to).status, 401) // код входа одноразовый
-  // Повтор state не проходит
+  assert.equal(login(g.to).status, 401)
   const quiet = console.error
   console.error = () => {}
   const replay = call('get', '/api/auth/google/callback', '', { code: 'abc', state: g.state })
   await tick()
   console.error = quiet
   assert.match(replay.redirect(), /authError/)
-  // Google: неверная подпись, чужой aud, истёкший токен, чужой nonce
   const other = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey
   const gBase = {
     iss: 'https://accounts.google.com',
@@ -627,7 +601,6 @@ console.log(
     assert.match(res.to, /authError/)
   }
 
-  // Telegram Login Widget: подпись токеном бота
   const { verifyTelegramWidget, loadBotInfo, handlePrivateMessage } = await import('./server/identity.js')
   process.env.TELEGRAM_BOT_TOKEN = '42:BOT-TOKEN'
   const signWidget = (fields, token = '42:BOT-TOKEN') => {
@@ -641,7 +614,6 @@ console.log(
   const tgFields = { id: '777', first_name: 'Тимур', username: 'timur_tg', auth_date: String(now) }
   assert.deepEqual(verifyTelegramWidget(signWidget(tgFields)), { id: '777', name: 'Тимур' })
   assert.equal(verifyTelegramWidget({ ...signWidget(tgFields), first_name: 'Другой' }), null)
-  // Подписаны все присланные поля: новое поле от Telegram проходит, подменённое лишнее поле нет
   assert.deepEqual(verifyTelegramWidget(signWidget({ ...tgFields, allows_write_to_pm: 'true' })), {
     id: '777',
     name: 'Тимур',
@@ -659,9 +631,8 @@ console.log(
   assert.match(call('get', '/api/auth/telegram/widget', '', { ...tgFields, hash: 'x' }).redirect(), /authError/)
   assert.equal(call('post', '/api/login', '', { email: 'tg777@telegram.gifto', password: '' }).status, 400)
 
-  // Подтверждение номера через бота: /start <код>, затем свой контакт
   const sent = []
-  let tgFail = null // { status, description } — ответ Telegram с ошибкой для следующих вызовов sendMessage
+  let tgFail = null
   globalThis.fetch = async (url, opts = {}) => {
     const method = url.split('/').pop()
     const body = opts.body ? JSON.parse(opts.body) : {}
@@ -701,7 +672,6 @@ console.log(
   )
   assert.equal(await botUpdate({ message: pm(888, { text: '/start ' + startCode }) }), 'asked')
   assert(sent.at(-1).body.reply_markup.keyboard[0][0].request_contact)
-  // Чужой контакт не принимаем
   assert.equal(
     await botUpdate({ message: pm(888, { contact: { user_id: 999, phone_number: '77010000000' } }) }),
     'foreign',
@@ -719,7 +689,6 @@ console.log(
       .prepare("select 1 from notifications where user_id = ? and body like 'Номер телефона подтверждён%'")
       .get(users[6].user.id),
   )
-  // Код одноразовый; номер, занятый другим аккаунтом, не привязывается; Telegram другого аккаунта тоже
   assert.equal(await botUpdate({ message: pm(888, { text: '/start ' + startCode }) }), 'hello')
   const code8 = call('post', '/api/auth/telegram/link', T[8]).data.url.split('start=')[1]
   assert.equal(await botUpdate({ message: pm(889, { text: '/start ' + code8 }) }), 'asked')
@@ -730,7 +699,6 @@ console.log(
   const code9 = call('post', '/api/auth/telegram/link', T[9]).data.url.split('start=')[1]
   assert.equal(await botUpdate({ message: pm(888, { text: '/start ' + code9 }) }), 'taken')
 
-  // Уведомления в Telegram: копия колокольчика в личку, склейка, кнопка на сайт, онлайн, прочитанные, 403
   {
     const tgn = await import('./server/tg-notify.js')
     const { notify } = await import('./server/lib.js')
@@ -738,13 +706,12 @@ console.log(
     process.env.PUBLIC_URL = 'https://gifto.test'
     const uid6 = users[6].user.id
     const last = () => sent.filter((x) => x.method === 'sendMessage').at(-1)?.body
-    assert.equal(call('get', '/api/me', T[6]).data.tgNotify, true) // привязан через номер — включено по умолчанию
+    assert.equal(call('get', '/api/me', T[6]).data.tgNotify, true)
     notify(uid6, null, 'Тайный Санта написал вам', 'new_message', '/chats')
     assert.equal(await tgn.flush(uid6), 'sent')
     assert.equal(last().chat_id, '888')
     assert.match(last().text, /💬 Тайный Санта написал вам/)
     assert.equal(last().reply_markup.inline_keyboard[0][0].url, 'https://gifto.test/chats')
-    // Несколько за время ожидания — одно сообщение
     notify(uid6, null, 'Тайный Санта написал вам', 'new_message', '/chats')
     notify(uid6, null, 'Поддержка ответила: <привет>', 'support', '/support')
     const before = sent.length
@@ -753,36 +720,29 @@ console.log(
     assert.match(last().text, /^<b>Gifto: 2 новых уведомления<\/b>/)
     assert.match(last().text, /&lt;привет&gt;/)
     assert.equal(last().reply_markup.inline_keyboard[0][0].url, 'https://gifto.test/notifications')
-    // Прочитал на сайте до отправки — не шлём
     notify(uid6, null, 'x', 'info', '/')
     db.prepare('update notifications set seen = 1 where user_id = ?').run(uid6)
     assert.equal(await tgn.flush(uid6), 'seen')
-    // Сайт открыт (есть поток SSE) — не шлём
-    const fakeReq = { on: (e, f) => (fakeReq.close = f) }
+    const fakeReq = { on: (_event, f) => (fakeReq.close = f) }
     ev.subscribe(uid6, fakeReq, { writeHead() {}, write() {} })
     notify(uid6, null, 'y', 'info', '/')
     assert.equal(await tgn.flush(uid6), 'online')
     fakeReq.close()
-    // Номер подтверждён — только в колокольчик
     assert.equal(await tgn.flush(uid6), 'none')
-    // Выключил в профиле — не ставим в очередь
     assert.equal(call('patch', '/api/me', T[6], { tgNotify: false }).data.tgNotify, false)
     notify(uid6, null, 'z', 'info', '/')
     assert.equal(await tgn.flush(uid6), 'none')
     assert.equal(call('patch', '/api/me', T[6], { tgNotify: 'yes' }).status, 400)
     assert.equal(call('patch', '/api/me', T[6], { tgNotify: true }).data.tgNotify, true)
-    // Пользователь заблокировал бота: 403 выключает уведомления, но Telegram остаётся привязан
     tgFail = { status: 403, description: 'Forbidden: bot was blocked by the user' }
     notify(uid6, null, 'w', 'info', '/')
     assert.equal(await tgn.flush(uid6), 'blocked')
     tgFail = null
     const after403 = call('get', '/api/me', T[6]).data
     assert.deepEqual([after403.tgNotify, after403.telegramLinked], [false, true])
-    // /stop в боте выключает
     call('patch', '/api/me', T[6], { tgNotify: true })
     assert.equal(await botUpdate({ message: pm(888, { text: '/stop' }) }), 'stopped')
     assert.equal(call('get', '/api/me', T[6]).data.tgNotify, false)
-    // Вход по почте: подключить бота ссылкой из профиля
     assert.equal(call('get', '/api/me', T[9]).data.tgNotify, false)
     const nl = call('post', '/api/telegram/notify-link', T[9]).data.url.split('start=')[1]
     assert.equal(await botUpdate({ message: pm(890, { text: '/start ' + nl }) }), 'notify-on')
@@ -792,10 +752,8 @@ console.log(
     assert.equal(await tgn.flush(users[9].user.id), 'sent')
     assert.equal(last().chat_id, '890')
     assert.match(last().text, /^🎁 /)
-    // Чужой Telegram ссылкой не привязать
     const nl8 = call('post', '/api/telegram/notify-link', T[8]).data.url.split('start=')[1]
     assert.equal(await botUpdate({ message: pm(890, { text: '/start ' + nl8 }) }), 'taken')
-    // Без публичного адреса кнопку не ставим
     delete process.env.PUBLIC_URL
     assert.equal(tgn.buildMessage([{ body: 'a', kind: 'info', link: '/' }]).extra.reply_markup, undefined)
     tgn.dropPending()
@@ -810,7 +768,6 @@ console.log(
   )
 }
 
-// «Идеи для моего получателя»: эльф видит вишлист и бюджет, но не имя и контакты
 {
   const tick = () => new Promise((r) => setTimeout(r, 20))
   const giver = users[2].user.id
@@ -844,7 +801,6 @@ console.log(
   const outsider = ask(T[15], g.id)
   await tick()
   assert.equal(outsider.status, 404)
-  // Контекст для Claude: вишлист и бюджет, без имени, почты, телефона и адреса
   const { recipientWishlist, recipientContext } = await import('./server/elf-recipient.js')
   const ctx = recipientContext(recipientWishlist(g.id, giver))
   assert.match(ctx, /Шерлок Холмс/)

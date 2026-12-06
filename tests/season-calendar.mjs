@@ -49,7 +49,6 @@ for (const h of holidays) {
   const start = Date.UTC(2027, h.month - 1, h.day, 7)
   for (let offset = -5; offset <= h.duration; offset++) {
     const date = new Date(start + offset * 86400000)
-    // Новый год считается весь декабрь: за 5 дней до праздника в декабре это ещё отсчёт до Нового года
     const december = new Date(date.getTime() + 5 * 3600000).getUTCMonth() === 11
     const expected =
       offset >= 0 && offset < h.duration
@@ -66,13 +65,11 @@ for (const h of holidays) {
 assert.deepEqual(homeOccasion(new Date('2026-12-31T18:59:59Z')), { kind: 'countdown', holiday: 'newYear', days: 1 })
 assert.deepEqual(homeOccasion(new Date('2026-12-31T19:00:00Z')), { kind: 'greeting', holiday: 'newYear' })
 assert.deepEqual(homeOccasion(new Date('2028-02-29T12:00:00+05:00')), { kind: 'season', season: 'frost' })
-// День защиты хакатона: на главной отсчёт до Нового года
 assert.deepEqual(homeOccasion(new Date('2026-12-06T12:00:00+05:00')), {
   kind: 'countdown',
   holiday: 'newYear',
   days: 26,
 })
-// Декабрь только про Новый год (решение Di): 13, 16 и 17 декабря отсчёт до Нового года
 for (const [d, days] of [
   ['13', 19],
   ['16', 16],
@@ -83,7 +80,6 @@ for (const [d, days] of [
     holiday: 'newYear',
     days,
   })
-// Дня столицы больше нет: 6 июля обычный летний сезон
 assert.deepEqual(homeOccasion(new Date('2027-07-06T12:00:00+05:00')), { kind: 'season', season: 'summer' })
 assert.deepEqual(homeOccasion(new Date('2026-11-30T12:00:00+05:00')).kind, 'season')
 console.log(`${checked + 8} holiday message checks passed`)
@@ -106,7 +102,6 @@ for (const [date, season] of [
   assert.equal(calendarSnapshot(new Date(date + 'T12:00:00+05:00'), KZ_PLACE).season, season)
 console.log(`${synced * 2 + 3} synchronization checks passed`)
 
-// Календарь по стране пользователя
 {
   const { regionFromTimeZone, homeOccasion, seasonFor: sf } = await import('../src/season-calendar.ts')
   assert.equal(regionFromTimeZone('Asia/Almaty'), 'KZ')
@@ -118,22 +113,18 @@ console.log(`${synced * 2 + 3} synchronization checks passed`)
   const ru = { region: 'RU', timeZone: 'Europe/Moscow' }
   const uz = { region: 'UZ', timeZone: 'Asia/Tashkent' }
   const intl = { region: 'INTL', timeZone: 'Europe/Berlin' }
-  // День Республики (25 октября) есть только в Казахстане
   assert.deepEqual(homeOccasion(new Date('2027-10-25T12:00:00+05:00')), { kind: 'greeting', holiday: 'republic' })
   assert.notDeepEqual(homeOccasion(new Date('2027-10-25T12:00:00+03:00'), ru), {
     kind: 'greeting',
     holiday: 'republic',
   })
   assert.equal(sf(new Date('2027-10-22T12:00:00+03:00'), ru), 'autumn')
-  // Наурыз: в Узбекистане есть, в России нет
   assert.deepEqual(homeOccasion(new Date('2027-03-21T12:00:00+05:00'), uz), { kind: 'greeting', holiday: 'nauryz' })
   assert.equal(sf(new Date('2027-03-18T12:00:00+03:00'), ru), 'ribbon')
-  // Независимость Узбекистана 1 сентября
   assert.deepEqual(homeOccasion(new Date('2027-09-01T12:00:00+05:00'), uz), {
     kind: 'greeting',
     holiday: 'independence',
   })
-  // Новый год везде, отсчёт в декабре
   assert.deepEqual(homeOccasion(new Date('2026-12-06T12:00:00+01:00'), intl), {
     kind: 'countdown',
     holiday: 'newYear',

@@ -1,5 +1,4 @@
-import { useLanguage } from '../language'
-import { translate, locale, tr } from '../language'
+import { useLanguage, translate, tr } from '../language'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useUser } from '../App'

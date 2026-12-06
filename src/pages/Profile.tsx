@@ -1,7 +1,5 @@
-import { useLanguage } from '../language'
-import { translate, locale } from '../language'
+import { useLanguage, translate, tr } from '../language'
 import { useState, useEffect } from 'react'
-import { tr } from '../language'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, token, type User } from '../api'
 import { useUser } from '../App'
@@ -17,11 +15,8 @@ export default function Profile() {
   const [f, setF] = useState({ name: user!.name, phone: user!.phone, address: user!.address })
   const [err, setErr] = useState('')
   const [photoBusy, setPhotoBusy] = useState(false)
-  // Выбор аватарки скрыт, открывается кнопкой с карандашом у портрета
   const [pickAvatar, setPickAvatar] = useState(false)
   const [confirmDel, setConfirmDel] = useState(false)
-  // Подтверждение номера через бота Telegram: ссылка t.me/<бот>?start=<код>, бот просит поделиться контактом.
-  // Когда человек возвращается на вкладку, обновляем профиль
   const [tgLogin, setTgLogin] = useState(false)
   const [phoneNote, setPhoneNote] = useState('')
   useEffect(() => {
@@ -37,10 +32,7 @@ export default function Profile() {
     }
     document.addEventListener('visibilitychange', refresh)
     return () => document.removeEventListener('visibilitychange', refresh)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  // Бот Telegram открываем обычной ссылкой по нажатию, без всплывающего окна: во встроенных браузерах
-  // (Kaspi, Instagram) пустое окно и переход в нём ломались. Запасной путь: найти бота и отправить ему код
   const [tgLink, setTgLink] = useState<{ url: string; purpose: 'phone' | 'notify' } | null>(null)
   async function openBot(purpose: 'phone' | 'notify') {
     setPhoneNote('')
@@ -54,11 +46,9 @@ export default function Profile() {
       setPhoneNote((e as Error).message)
     }
   }
-  // Вернулся из Telegram и всё подтвердилось: панель больше не нужна
   useEffect(() => {
     if ((tgLink?.purpose === 'phone' && user?.phoneVerified) || (tgLink?.purpose === 'notify' && user?.tgNotify))
       setTgLink(null)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.phoneVerified, user?.tgNotify])
   const confirmPhone = () => openBot('phone')
   const linkTelegramNotify = () => openBot('notify')
@@ -147,7 +137,6 @@ export default function Profile() {
   }
   async function logout() {
     await api('/logout', 'POST').catch(() => {})
-    // Диалоги с эльфом хранятся на устройстве: при выходе их не оставляем
     for (const k of Object.keys(localStorage)) if (k.startsWith('gifto-elf:')) localStorage.removeItem(k)
     token.set(null)
     setUser(null)
@@ -382,7 +371,6 @@ export default function Profile() {
   )
 }
 
-// «Установить приложение»: на Android системное окно, на iPhone подсказка. В установленном приложении не видна
 function InstallRow() {
   const { mode, install } = useInstall()
   const [hint, setHint] = useState(false)

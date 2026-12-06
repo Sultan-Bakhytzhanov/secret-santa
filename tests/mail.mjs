@@ -1,13 +1,11 @@
 import assert from 'node:assert/strict'
 import { sendMail, mailProvider, codeMail } from '../server/mail.js'
 
-// Без ключей писем нет; Resend важнее Brevo
 assert.equal(mailProvider({}), null)
 assert.equal(mailProvider({ RESEND_API_KEY: 'x' }), null)
 assert.equal(mailProvider({ RESEND_API_KEY: 'x', BREVO_API_KEY: 'y', MAIL_FROM: 'a@b.kz' }), 'resend')
 assert.deepEqual(await sendMail({ to: 'a@b.kz', subject: 's', text: 't' }, { env: {} }), { ok: false, skipped: true })
 
-// Brevo: отправитель из MAIL_FROM, ключ в заголовке api-key
 let req
 const ok = await sendMail(
   { to: 'u@x.kz', ...codeMail('123456') },
@@ -26,7 +24,6 @@ assert.deepEqual(req.body.sender, { name: 'Gifto', email: 'me@gmail.com' })
 assert.deepEqual(req.body.to, [{ email: 'u@x.kz' }])
 assert.match(req.body.subject, /^123456/)
 
-// Ошибка провайдера и сети не бросают исключений
 const errLog = console.error
 console.error = () => {}
 const env = { RESEND_API_KEY: 'k', MAIL_FROM: 'no-reply@gifto.kz' }
@@ -54,7 +51,6 @@ assert.deepEqual(
 )
 console.error = errLog
 
-// Проверка домена почты: нет домена или MX — нельзя; DNS сломан — не блокируем
 process.env.DATA_DIR = (await import('node:fs')).mkdtempSync((await import('node:os')).tmpdir() + '/gifto-mail-')
 const { mailDomainOk, normalizePhone, phoneValid } = await import('../server/identity.js')
 const err = (code) => async () => {
