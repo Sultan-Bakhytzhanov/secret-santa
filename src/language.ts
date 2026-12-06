@@ -492,7 +492,7 @@ const dictionary: Record<string, [string, string]> = {
   'Вопросы и обращения': ['Сұрақтар мен өтініштер', 'Questions and requests'],
   'Требуется Gifto Business': ['Gifto Business қажет', 'Gifto Business required'],
   'Демо-тариф отключён': ['Демо тариф өшірілген', 'Demo plan disabled'],
-  'Лимит от 50 до 200 участников': ['50–200 қатысушы', '50–200 members'],
+  'Лимит от 51 до 200 участников': ['51–200 қатысушы', '51–200 members'],
   'Не все участники согласились на раскрытие': [
     'Барлық қатысушылар ашуға келіскен жоқ',
     'Not all members consented to disclosure',

@@ -125,7 +125,7 @@ export const groupRow = (gid, uid) =>
 export const groupOut = (g, uid, v4 = false) => ({
   id: g.id,
   corporate: !!g.corporate,
-  capacity: g.capacity ?? 49,
+  capacity: g.capacity ?? 50,
   name: g.name,
   budget: g.budget,
   budgetMin: g.budget_min,

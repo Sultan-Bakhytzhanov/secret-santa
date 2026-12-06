@@ -49,6 +49,14 @@ assert.equal(call('get', '/api/me', T[0]).data.avatar, avatar)
 assert.equal(call('patch', '/api/me', T[0], { avatar: 'tree' }).status, 200)
 assert.equal(call('get', '/api/me', T[0]).data.avatar, 'tree')
 assert.equal(call('patch', '/api/me', T[0], { wishNote: 'hello' }).status, 200)
+// Свои категории вишлиста: обрезка пробелов и длины, без пустых и повторов, только строки
+{
+  const r = call('patch', '/api/me', T[0], { likes: ['books', '  Аниме  ', 'Аниме', '', 5, 'x'.repeat(60)], dislikes: ['Духи'] })
+  assert.equal(r.status, 200)
+  assert.deepEqual(r.data.likes, ['books', 'Аниме', 'x'.repeat(40)])
+  assert.deepEqual(r.data.dislikes, ['Духи'])
+  assert.equal(call('patch', '/api/me', T[0], { likes: [], dislikes: [] }).status, 200)
+}
 assert.equal(call('get', '/api/me', T[0]).data.wishNote, 'hello')
 assert.equal(db.prepare('pragma integrity_check').get().integrity_check, 'ok')
 assert.equal(db.prepare('pragma foreign_key_check').all().length, 0)
@@ -257,6 +265,13 @@ console.log('PASS: reactions toggle, counts without user ids, chat scope, cascad
 assert.equal(call('post', '/api/groups', T[0], { name: 'Corporate', corporate: true, capacity: 200 }).status, 403)
 assert.equal(call('post', '/api/business/demo', T[0]).status, 200)
 assert.equal(call('post', '/api/groups', T[0], { name: 'Corporate', corporate: true, capacity: 201 }).status, 400)
+assert.equal(call('post', '/api/groups', T[0], { name: 'Corporate', corporate: true, capacity: 50 }).status, 400)
+// Обычная группа: лимит 50, присланный capacity игнорируется
+{
+  const plain = call('post', '/api/groups', T[0], { name: 'Plain', capacity: 120 }).data
+  assert.equal(plain.capacity, 50)
+  assert.equal(call('delete', '/api/groups/' + plain.id, T[0]).status, 200)
+}
 const corp = call('post', '/api/groups', T[0], { name: 'Corporate', corporate: true, capacity: 200 }).data
 assert.equal(corp.capacity, 200)
 assert.equal(corp.corporate, true)
@@ -366,13 +381,13 @@ assert.equal(call('get', rp, T[1]).status, 404)
 assert.equal(db.prepare('select count(*) n from corporate_invites where group_id=?').get(corp.id).n, 0)
 // Exercise actual 50-person corporate membership, not only imported roster length.
 const big = call('post', '/api/groups', T[0], {
-  name: 'Corporate 50',
+  name: 'Corporate 51',
   corporate: true,
-  capacity: 50,
+  capacity: 51,
   date: '2099-12-25',
 }).data
 const bp = '/api/groups/' + big.id
-const bigRows = Array.from({ length: 49 }, (_, i) => ({ name: 'Staff ' + i, email: `staff${i}@example.invalid` }))
+const bigRows = Array.from({ length: 50 }, (_, i) => ({ name: 'Staff ' + i, email: `staff${i}@example.invalid` }))
 assert.equal(call('post', bp + '/import', T[0], { rows: bigRows }).status, 200)
 assert.equal(call('post', '/api/groups/join', T[15], { code: big.code }).status, 409)
 for (const row of bigRows) {
@@ -384,19 +399,19 @@ for (const row of bigRows) {
   assert(employee.token)
   assert.equal(call('post', '/api/groups/join', employee.token, { code: big.code }).status, 200)
 }
-assert.equal(call('get', bp, T[0]).data.members, 50)
-assert.equal(call('get', bp + '/import', T[0]).data.filter((r) => r.joined).length, 49)
+assert.equal(call('get', bp, T[0]).data.members, 51)
+assert.equal(call('get', bp + '/import', T[0]).data.filter((r) => r.joined).length, 50)
 assert.equal(call('post', bp + '/draw', T[0]).status, 200)
 const bigPairs = db.prepare('select * from assignments where group_id=?').all(big.id)
-assert.equal(bigPairs.length, 50)
-assert.equal(new Set(bigPairs.map((x) => x.receiver_id)).size, 50)
+assert.equal(bigPairs.length, 51)
+assert.equal(new Set(bigPairs.map((x) => x.receiver_id)).size, 51)
 assert(bigPairs.every((x) => x.giver_id !== x.receiver_id))
 assert(!('assignments' in call('get', bp, T[0]).data))
 assert.equal(call('delete', bp, T[0]).status, 200)
 const solo = call('post', '/api/groups', T[0], { name: 'Solo' }).data
 assert.equal(call('post', '/api/groups/' + solo.id + '/leave', T[0]).status, 200)
 assert.equal(db.prepare('select count(*) n from groups where id=?').get(solo.id).n, 0)
-console.log('PASS: 50 real registered members, reserved seats, full corporate draw, group and empty-room deletion')
+console.log('PASS: 51 real registered members, reserved seats, full corporate draw, group and empty-room deletion')
 // Удаление аккаунта: после жеребьёвки нельзя (решение Di), до неё роль организатора переходит другому
 const g2 = call('post', '/api/groups', T[1], { name: 'Account deletion', date: '2099-12-25' }).data
 const p2 = '/api/groups/' + g2.id
@@ -511,7 +526,7 @@ console.log(
     return call('post', '/api/auth/exchange', '', { code: c })
   }
   const health = call('get', '/api/health', '').data
-  assert.deepEqual(health.auth, { google: true, telegram: false, telegramBot: null, emailCode: false })
+  assert.deepEqual(health.auth, { google: true, telegram: false, telegramBot: null, telegramBotId: null, emailCode: false })
   // Google с почтой существующего аккаунта: входим в него и привязываем
   const g = await signIn('google', {
     iss: 'https://accounts.google.com',
@@ -572,6 +587,9 @@ console.log(
   const tgFields = { id: '777', first_name: 'Тимур', username: 'timur_tg', auth_date: String(now) }
   assert.deepEqual(verifyTelegramWidget(signWidget(tgFields)), { id: '777', name: 'Тимур' })
   assert.equal(verifyTelegramWidget({ ...signWidget(tgFields), first_name: 'Другой' }), null)
+  // Подписаны все присланные поля: новое поле от Telegram проходит, подменённое лишнее поле нет
+  assert.deepEqual(verifyTelegramWidget(signWidget({ ...tgFields, allows_write_to_pm: 'true' })), { id: '777', name: 'Тимур' })
+  assert.equal(verifyTelegramWidget({ ...signWidget(tgFields), allows_write_to_pm: 'true' }), null)
   assert.equal(verifyTelegramWidget(signWidget(tgFields, '42:OTHER')), null)
   assert.equal(verifyTelegramWidget(signWidget({ ...tgFields, auth_date: String(now - 90000) })), null)
   const w = call('get', '/api/auth/telegram/widget', '', signWidget(tgFields))
@@ -606,8 +624,9 @@ console.log(
     {
       telegram: call('get', '/api/health', '').data.auth.telegram,
       bot: call('get', '/api/health', '').data.auth.telegramBot,
+      botId: call('get', '/api/health', '').data.auth.telegramBotId,
     },
-    { telegram: true, bot: 'GiftoTSBot' },
+    { telegram: true, bot: 'GiftoTSBot', botId: 42 },
   )
   const link = call('post', '/api/auth/telegram/link', T[6]).data.url
   const startCode = link.match(/^https:\/\/t\.me\/GiftoTSBot\?start=([\w-]+)$/)[1]

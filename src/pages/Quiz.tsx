@@ -4,7 +4,9 @@ import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api, type User } from '../api'
 import { useUser } from '../App'
-import { CATEGORIES, DISLIKE_KEYS, LIKE_KEYS } from '../data'
+import { DISLIKE_KEYS, LIKE_KEYS } from '../data'
+import CategoryChips from '../components/CategoryChips'
+import { Header } from '../components/ui'
 
 const steps = () => [
   {
@@ -63,6 +65,8 @@ export default function Quiz() {
       setBusy(false)
     }
   }
+  // На первом шаге «Назад» уводит туда, откуда пришли: в профиль при редактировании, на главную после регистрации
+  const back = () => (step > 0 ? setStep(step - 1) : editing ? nav('/wishlist') : finish())
   const next = () => (step < STEPS.length - 1 ? setStep(step + 1) : finish())
 
   const keys = step === 0 ? LIKE_KEYS : DISLIKE_KEYS.filter((k) => !likes.includes(k))
@@ -70,22 +74,22 @@ export default function Quiz() {
 
   return (
     <div className="screen">
-      <header className="pad" style={{ paddingTop: 22, display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          {step > 0 ? (
-            <button className="link" onClick={() => setStep(step - 1)}>
-              {translate('Назад')}
-            </button>
-          ) : (
-            <span className="muted small">
-              {translate('Вопрос 1 из ')}
-              {STEPS.length}
-            </span>
-          )}
+      {/* Та же шапка, что у вишлиста в профиле: круглая кнопка «Назад» на каждом шаге */}
+      <Header
+        titleKey="Мой вишлист"
+        sub={tr(
+          `Вопрос ${step + 1} из ${STEPS.length}`,
+          `${STEPS.length} сұрақтың ${step + 1}-сі`,
+          `Question ${step + 1} of ${STEPS.length}`,
+        )}
+        onBack={back}
+        right={
           <button className="link" onClick={editing ? () => nav('/wishlist') : finish}>
             {translate('Позже')}
           </button>
-        </div>
+        }
+      />
+      <header className="pad" style={{ paddingTop: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div aria-hidden="true" style={{ display: 'flex', gap: 4 }}>
           {STEPS.map((_, i) => (
             <span
@@ -101,7 +105,7 @@ export default function Quiz() {
             />
           ))}
         </div>
-        <h1 className="title" style={{ marginTop: 10 }}>
+        <h1 className="title" style={{ marginTop: 6 }}>
           {STEPS[step].title}
         </h1>
         <span className="muted" style={{ lineHeight: 1.4 }}>
@@ -111,21 +115,19 @@ export default function Quiz() {
 
       <main className="scroll pad" style={{ paddingTop: 14, paddingBottom: 14 }}>
         {step < 2 ? (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-            {keys.map((k) => (
-              <button
-                key={k}
-                className={'chip' + (step === 1 ? ' no' : '')}
-                aria-pressed={sel.includes(k)}
-                onClick={() => toggle(sel, step === 0 ? setLikes : setDislikes, k)}
-              >
-                <span className="e" aria-hidden="true">
-                  {CATEGORIES[k][0]}
-                </span>
-                <span className="t">{CATEGORIES[k][1]}</span>
-              </button>
-            ))}
-          </div>
+          <CategoryChips
+            key={step}
+            keys={keys}
+            selected={sel}
+            no={step === 1}
+            editable
+            onToggle={(k) => toggle(sel, step === 0 ? setLikes : setDislikes, k)}
+            onAdd={(k) =>
+              step === 0
+                ? (setLikes([...likes, k]), setDislikes(dislikes.filter((x) => x !== k)))
+                : (setDislikes([...dislikes, k]), setLikes(likes.filter((x) => x !== k)))
+            }
+          />
         ) : (
           <div className="stack">
             {/* Два поля путали: первое — общее описание словами, второе — список подарков со ссылками */}

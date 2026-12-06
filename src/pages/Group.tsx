@@ -7,7 +7,7 @@ import { Avatar, Header, Icon, ICONS, TabBar } from '../components/ui'
 import { MomentsLink } from './Seasonal'
 import CorporateRoster from './CorporateRoster'
 import QrCode, { qrSvg } from '../components/QrCode'
-import { CATEGORIES } from '../data'
+import { CategoryChip } from '../components/CategoryChips'
 import { useUser } from '../App'
 import Countdown from '../components/Countdown'
 import DrawReveal from '../components/DrawReveal'
@@ -23,9 +23,7 @@ export function Tags({ likes, dislikes }: { likes: string[]; dislikes: string[] 
           <h2>{translate('Что нравится')}</h2>
           <div className="chips">
             {likes.map((k) => (
-              <button type="button" key={k} className="chip" aria-pressed={true} disabled>
-                {CATEGORIES[k]?.[1] ?? k}
-              </button>
+              <CategoryChip key={k} k={k} pressed />
             ))}
           </div>
         </>
@@ -35,9 +33,7 @@ export function Tags({ likes, dislikes }: { likes: string[]; dislikes: string[] 
           <h2>{translate('Точно не дарить')}</h2>
           <div className="chips">
             {dislikes.map((k) => (
-              <button type="button" key={k} className="chip no" aria-pressed={true} disabled>
-                {CATEGORIES[k]?.[1] ?? k}
-              </button>
+              <CategoryChip key={k} k={k} no pressed />
             ))}
           </div>
         </>
@@ -547,9 +543,7 @@ export default function Group() {
         </section>
       </main>
       <TabBar />
-      {showQr && g.status === 'open' && (
-        <InviteQr name={g.name} code={g.code} onClose={() => setShowQr(false)} />
-      )}
+      {showQr && g.status === 'open' && <InviteQr name={g.name} code={g.code} onClose={() => setShowQr(false)} />}
       {reveal && r && (
         <DrawReveal
           members={g.membersList}
@@ -579,11 +573,27 @@ function InviteQr({ name, code, onClose }: { name: string; code: string; onClose
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
   return (
-    <div className="qr-bg" onClick={onClose} role="dialog" aria-modal="true" aria-label={tr('QR-код группы', 'Топтың QR-коды', 'Group QR code')}>
+    <div
+      className="qr-bg"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label={tr('QR-код группы', 'Топтың QR-коды', 'Group QR code')}
+    >
       <div className="qr-card" onClick={(e) => e.stopPropagation()}>
         <div className="qr-title">{name}</div>
-        <QrCode text={link} size={300} label={tr('QR-код для вступления в группу', 'Топқа қосылу QR-коды', 'QR code to join the group')} />
-        <div className="qr-hint">{tr('Наведите камеру телефона, чтобы вступить', 'Қосылу үшін телефон камерасын бағыттаңыз', 'Point your phone camera to join')}</div>
+        <QrCode
+          text={link}
+          size={300}
+          label={tr('QR-код для вступления в группу', 'Топқа қосылу QR-коды', 'QR code to join the group')}
+        />
+        <div className="qr-hint">
+          {tr(
+            'Наведите камеру телефона, чтобы вступить',
+            'Қосылу үшін телефон камерасын бағыттаңыз',
+            'Point your phone camera to join',
+          )}
+        </div>
         <div className="qr-code-line">
           {tr('или введите код', 'немесе кодты енгізіңіз', 'or enter the code')} <b>{code}</b>
         </div>

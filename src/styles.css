@@ -5544,3 +5544,85 @@ html {
   color: #1a1a17;
   border-color: #1a1a17;
 }
+
+/* Кнопки входа одного вида: та же высота, скругление и шрифт, что у «Войти» и «Зарегистрироваться» */
+.gifto-social-btn {
+  width: 100%;
+  min-height: 52px;
+  border-radius: 26px;
+  padding: 12px 14px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.gifto-shell .gifto-social-btn.telegram,
+.gifto-social-btn.telegram {
+  background: #2aabee;
+  border-color: #2aabee;
+  color: #fff !important;
+}
+.gifto-social-btn.telegram:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+/* «+ Своё» в вишлисте: чипс превращается в поле ввода в том же стиле */
+.chip-add {
+  border-style: dashed;
+}
+.chip-add .e {
+  font-size: 20px;
+  font-weight: 700;
+}
+.chip-add-form {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 4px 4px 4px 12px;
+  border-radius: 12px;
+  border: 2px solid var(--green);
+  background: var(--card);
+  flex: 1 1 220px;
+  max-width: 100%;
+}
+.chip-add-form.no {
+  border-color: var(--red);
+}
+.chip-add-form input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+}
+.chip-add-ok {
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: 9px;
+  border: 0;
+  background: var(--green);
+  color: #fff8ea;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.chip-add-form.no .chip-add-ok {
+  background: var(--red);
+}
+.chip-add-form {
+  background: #f8f1e4;
+}
+.chip-add-form input {
+  color: #26352b;
+}
+.gifto-shell[data-theme='dark'] .chip-add-form {
+  background: #202b24;
+}
+.gifto-shell[data-theme='dark'] .chip-add-form input {
+  color: #e5eadd;
+}

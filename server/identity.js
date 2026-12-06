@@ -249,9 +249,10 @@ export function userFromGoogle(c) {
 // Проверка данных виджета: HMAC-SHA256(строка полей по алфавиту, SHA256(токен бота)) == hash, не старше суток
 export function verifyTelegramWidget(query, token = process.env.TELEGRAM_BOT_TOKEN, now = Date.now()) {
   if (!token || !query?.hash || !query?.id || !query?.auth_date) return null
-  const fields = ['auth_date', 'first_name', 'id', 'last_name', 'photo_url', 'username']
-  const check = fields
-    .filter((k) => query[k] !== undefined && query[k] !== '')
+  // По документации Telegram подписаны все присланные поля, кроме hash, в алфавитном порядке
+  const check = Object.keys(query)
+    .filter((k) => k !== 'hash' && typeof query[k] === 'string' && query[k] !== '')
+    .sort()
     .map((k) => `${k}=${query[k]}`)
     .join('\n')
   const secret = crypto.createHash('sha256').update(token).digest()

@@ -119,6 +119,7 @@ app.get('/api/health', (req, res) =>
       google: providerOn('google'),
       telegram: !!botInfo(),
       telegramBot: botInfo()?.username || null,
+      telegramBotId: botInfo()?.id || null,
       emailCode: !!mailProvider(),
     },
   }),
@@ -267,6 +268,15 @@ const validAvatar = (v) =>
         .equals(Buffer.from([255, 216, 255]))))
 const validUrl = (u) => u === '' || /^https?:\/\/[^\s]+$/i.test(u)
 
+// Категории вишлиста: коды (books, tech…) и свои категории текстом. Без пустых и повторов, до 40 штук по 40 символов
+const tagList = (list) => [
+  ...new Set(
+    list
+      .filter((x) => typeof x === 'string')
+      .map((x) => x.replace(/\s+/g, ' ').trim().slice(0, 40))
+      .filter(Boolean),
+  ),
+].slice(0, 40)
 app.patch('/api/me', auth, (req, res) => {
   const u = req.user
   const b = req.body || {}
@@ -315,8 +325,8 @@ app.patch('/api/me', auth, (req, res) => {
     address: typeof b.address === 'string' ? b.address : u.address,
     show_address: b.showAddress === undefined ? u.show_address : b.showAddress ? 1 : 0,
     avatar: b.avatar === undefined ? u.avatar : b.avatar,
-    likes: Array.isArray(b.likes) ? JSON.stringify(b.likes.filter((x) => typeof x === 'string')) : u.likes,
-    dislikes: Array.isArray(b.dislikes) ? JSON.stringify(b.dislikes.filter((x) => typeof x === 'string')) : u.dislikes,
+    likes: Array.isArray(b.likes) ? JSON.stringify(tagList(b.likes)) : u.likes,
+    dislikes: Array.isArray(b.dislikes) ? JSON.stringify(tagList(b.dislikes)) : u.dislikes,
     wish_note: b.wishNote ?? u.wish_note,
     quiz_done: b.quizDone ? 1 : u.quiz_done,
     dont_gift: b.dontGift ?? u.dont_gift,
@@ -426,9 +436,10 @@ app.post('/api/groups', auth, (req, res) => {
   if (check.error) return bad(res, check.error, 400, { field: check.field })
   const v = check.values
   const corporate = req.body?.corporate === true
-  const capacity = corporate ? req.body.capacity : 49
-  if (corporate && (!Number.isInteger(capacity) || capacity < 50 || capacity > 200))
-    return bad(res, 'Лимит от 50 до 200 участников')
+  // Обычная группа до 50 человек, больше только в Gifto Business (51–200)
+  const capacity = corporate ? req.body.capacity : 50
+  if (corporate && (!Number.isInteger(capacity) || capacity < 51 || capacity > 200))
+    return bad(res, 'Лимит от 51 до 200 участников')
   if (corporate && !businessActive(req.user.id)) return bad(res, 'Требуется Gifto Business', 403)
   let code
   do code = newCode()

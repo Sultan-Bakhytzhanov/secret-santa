@@ -77,7 +77,7 @@ export default function Home() {
     e.preventDefault()
     setErr('')
     try {
-      const g = await api<Group>('/groups', 'POST', { ...f, corporate, capacity: corporate ? capacity : 49 })
+      const g = await api<Group>('/groups', 'POST', { ...f, corporate, capacity: corporate ? capacity : 50 })
       nav('/g/' + g.id)
     } catch (e) {
       setErr((e as Error).message)
@@ -316,15 +316,24 @@ export default function Home() {
                     )
                   })}
                 </div>
+                {!corporate && (
+                  <span className="muted small group-limit-hint">
+                    {tr(
+                      'Обычная группа: от 3 до 50 участников. Если людей больше, выберите Gifto Business, там до 200.',
+                      'Қарапайым топ: 3-тен 50 қатысушыға дейін. Адам көп болса, Gifto Business таңдаңыз, онда 200-ге дейін.',
+                      'Standard group: 3 to 50 members. For more people, choose Gifto Business, up to 200.',
+                    )}
+                  </span>
+                )}
                 {corporate && (
                   <div className="corp-plan">
                     <strong>Gifto Business</strong>
                     <span className="corp-price">4 990 ₸ / {tr('месяц', 'ай', 'month')}</span>
                     <span>
                       {tr(
-                        'До 200 участников. Демо-тариф, без списания денег.',
-                        '200 қатысушыға дейін. Демо, төлемсіз.',
-                        'Up to 200 members. Demo, no charge.',
+                        'От 51 до 200 участников. Демо-тариф, без списания денег.',
+                        '51-ден 200 қатысушыға дейін. Демо, төлемсіз.',
+                        'From 51 to 200 members. Demo, no charge.',
                       )}
                     </span>
                     {plan ? (
@@ -340,7 +349,7 @@ export default function Home() {
                       {tr('Лимит участников', 'Қатысушылар шегі', 'Member limit')}
                       <input
                         type="number"
-                        min={50}
+                        min={51}
                         max={200}
                         required
                         value={capacity}

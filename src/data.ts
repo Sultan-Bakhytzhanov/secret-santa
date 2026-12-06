@@ -10,7 +10,7 @@ const rawCategories: Record<string, [string, string]> = {
   art: ['🎨', 'Рисование'],
   coffee: ['☕', 'Кофе и чай'],
   sport: ['⚽', 'Спорт'],
-  plants: ['🪴', 'Растения'],
+  plants: ['🌱', 'Растения'],
   travel: ['🧳', 'Поездки'],
   events: ['🎟️', 'Концерты, кино'],
   handmade: ['🧶', 'Своими руками'],

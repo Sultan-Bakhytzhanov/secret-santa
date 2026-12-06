@@ -1,5 +1,5 @@
 import { useLanguage } from '../language'
-import { translate, locale } from '../language'
+import { translate, locale, language } from '../language'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, token, type AuthOptions, type User } from '../api'
@@ -319,12 +319,56 @@ function SocialLogin({ providers }: { providers: AuthOptions }) {
           {translate('Войти через Google')}
         </a>
       )}
-      {providers.telegram && providers.telegramBot && <TelegramWidget bot={providers.telegramBot} />}
+      {providers.telegram && providers.telegramBot && (
+        <TelegramButton bot={providers.telegramBot} botId={providers.telegramBotId ?? null} />
+      )}
     </div>
   )
 }
 
-// Официальная кнопка Telegram Login Widget. После входа Telegram сам вернёт на /api/auth/telegram/widget
+type TgUser = Record<string, string | number>
+type TgLogin = {
+  auth: (o: { bot_id: number; request_access?: string; lang?: string }, cb: (u: TgUser | false) => void) => void
+}
+const tgLogin = () => (window as unknown as { Telegram?: { Login?: TgLogin } }).Telegram?.Login
+
+// Своя кнопка Telegram в том же виде, что и Google. Окно входа открывает официальный скрипт Telegram
+// (Telegram.Login.auth), а подписанные данные уходят на тот же /api/auth/telegram/widget, что и у виджета.
+// Если скрипт не загрузился или нет id бота, показываем стандартный виджет, чтобы вход не пропал
+function TelegramButton({ bot, botId }: { bot: string; botId: number | null }) {
+  const [ready, setReady] = useState(!!tgLogin())
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    if (!botId || tgLogin()) return
+    const s = document.createElement('script')
+    s.async = true
+    s.src = 'https://telegram.org/js/telegram-widget.js?22'
+    s.onload = () => (tgLogin() ? setReady(true) : setFailed(true))
+    s.onerror = () => setFailed(true)
+    document.head.appendChild(s)
+  }, [botId])
+  if (!botId || failed) return <TelegramWidget bot={bot} />
+  const open = () =>
+    tgLogin()?.auth({ bot_id: botId, request_access: 'write', lang: language() === 'en' ? 'en' : 'ru' }, (u) => {
+      if (!u) return
+      const q = new URLSearchParams()
+      for (const [k, v] of Object.entries(u)) if (v !== undefined && v !== null) q.set(k, String(v))
+      window.location.href = '/api/auth/telegram/widget?' + q.toString()
+    })
+  return (
+    <button type="button" className="gifto-social-btn telegram" onClick={open} disabled={!ready}>
+      <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          fill="currentColor"
+          d="M21.9 4.3 18.7 19.4c-.2 1.1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.4-5 9.1-8.2c.4-.4-.1-.6-.6-.2L6.2 13.1 1.4 11.6c-1-.3-1-1 .2-1.5L20.5 2.9c.9-.3 1.6.2 1.4 1.4z"
+        />
+      </svg>
+      {translate('Войти через Telegram')}
+    </button>
+  )
+}
+
+// Официальная кнопка Telegram Login Widget (запасной вариант). После входа Telegram сам вернёт на /api/auth/telegram/widget
 // с подписанными данными. Домен сайта должен быть указан у бота в @BotFather → Bot Settings → Domain
 function TelegramWidget({ bot }: { bot: string }) {
   const box = useRef<HTMLDivElement>(null)
@@ -336,7 +380,7 @@ function TelegramWidget({ bot }: { bot: string }) {
     s.src = 'https://telegram.org/js/telegram-widget.js?22'
     s.setAttribute('data-telegram-login', bot)
     s.setAttribute('data-size', 'large')
-    s.setAttribute('data-radius', '14')
+    s.setAttribute('data-radius', '26')
     s.setAttribute('data-userpic', 'false')
     // Разрешить боту писать в личку: туда приходят уведомления
     s.setAttribute('data-request-access', 'write')

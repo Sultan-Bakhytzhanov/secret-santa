@@ -28,7 +28,7 @@ const CATEGORY = {
 const list = (raw) => {
   try {
     const a = JSON.parse(raw || '[]')
-    return Array.isArray(a) ? a.filter((k) => typeof k === 'string' && CATEGORY[k]) : []
+    return Array.isArray(a) ? a.filter((k) => typeof k === 'string' && k.trim()).slice(0, 40) : []
   } catch {
     return []
   }
@@ -59,8 +59,8 @@ export function recipientWishlist(gid, uid) {
   const sizes = sizesOf(u)
   return {
     budget: budgetText(g),
-    likes: list(u.likes).map((k) => CATEGORY[k]),
-    dislikes: list(u.dislikes).map((k) => CATEGORY[k]),
+    likes: list(u.likes).map((k) => CATEGORY[k] || cut(k, 40)),
+    dislikes: list(u.dislikes).map((k) => CATEGORY[k] || cut(k, 40)),
     note: cut(u.wish_note, 1200),
     dontGift: cut(u.dont_gift, 400),
     items: wishItemsOf(a.receiver_id)
