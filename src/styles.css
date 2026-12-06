@@ -5118,6 +5118,12 @@ html {
 .gifto-shell .participant-list {
   overflow: hidden;
 }
+/* Страница — колонка flex с прокруткой. Блок с overflow: hidden в ней может сжаться до нуля,
+   когда контента много (в день вручения добавляется карточка подарков), и список участников пропадал.
+   Секции страницы не сжимаются: лишнее просто прокручивается */
+.scroll > section {
+  flex-shrink: 0;
+}
 .gifto-shell .participant-list .row:last-child {
   border-bottom: 0;
 }
