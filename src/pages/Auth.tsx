@@ -3,7 +3,7 @@ import { translate, locale } from '../language'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, token, type AuthOptions, type User } from '../api'
-import { useUser } from '../App'
+import { takeAfterLogin, useUser } from '../App'
 import { Avatar, Icon, ICONS } from '../components/ui'
 import { GiftoLogo } from '../components/GiftoIntro'
 
@@ -66,7 +66,7 @@ export default function Auth() {
       }
       token.set(r.token)
       setUser(r.user)
-      nav(r.user.quizDone ? '/' : '/quiz', { replace: true })
+      nav(takeAfterLogin() ?? (r.user.quizDone ? '/' : '/quiz'), { replace: true })
     } catch (e) {
       setErr((e as Error).message)
     } finally {

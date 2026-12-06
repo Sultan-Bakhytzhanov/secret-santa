@@ -6,6 +6,7 @@ import { api, fmtDate, fmtMoney, type GroupFull } from '../api'
 import { Avatar, Header, Icon, ICONS, TabBar } from '../components/ui'
 import { MomentsLink } from './Seasonal'
 import CorporateRoster from './CorporateRoster'
+import QrCode, { qrSvg } from '../components/QrCode'
 import { CATEGORIES } from '../data'
 import { useUser } from '../App'
 import Countdown from '../components/Countdown'
@@ -54,6 +55,7 @@ export default function Group() {
   const [g, setG] = useState<GroupFull | null>(null)
   const [err, setErr] = useState('')
   const [copied, setCopied] = useState(false)
+  const [showQr, setShowQr] = useState(false)
   const [busy, setBusy] = useState(false)
   const [reveal, setReveal] = useState(false)
   const [opened, setOpened] = useState(false)
@@ -328,17 +330,23 @@ export default function Group() {
 
         {g.status === 'open' && (
           <section className="pad">
-            <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 12, borderStyle: 'dashed' }}>
-              <div style={{ flex: 1 }}>
+            <div className="card invite-card" style={{ borderStyle: 'dashed' }}>
+              <div>
                 <span className="muted small">{translate('Код приглашения')}</span>
                 <div className="code" style={{ color: 'var(--red)' }}>
                   {g.code}
                 </div>
               </div>
-              <button className="btn ghost" onClick={copy} style={{ minHeight: 44, fontSize: 15, padding: '0 14px' }}>
-                <Icon d={ICONS.copy} size={16} />
-                {copied ? translate('Скопировано') : translate('Ссылка')}
-              </button>
+              <div className="invite-actions">
+                <button className="btn ghost" onClick={copy}>
+                  <Icon d={ICONS.copy} size={16} />
+                  {copied ? translate('Скопировано') : translate('Ссылка')}
+                </button>
+                <button className="btn ghost" onClick={() => setShowQr(true)}>
+                  <Icon d={ICONS.qr} size={16} />
+                  {tr('QR-код', 'QR-код', 'QR code')}
+                </button>
+              </div>
             </div>
           </section>
         )}
@@ -539,6 +547,9 @@ export default function Group() {
         </section>
       </main>
       <TabBar />
+      {showQr && g.status === 'open' && (
+        <InviteQr name={g.name} code={g.code} onClose={() => setShowQr(false)} />
+      )}
       {reveal && r && (
         <DrawReveal
           members={g.membersList}
@@ -547,6 +558,45 @@ export default function Group() {
           onClose={closeReveal}
         />
       )}
+    </div>
+  )
+}
+
+// Большой QR для показа на экране или слайде. Ссылка постоянная: код группы не меняется
+function InviteQr({ name, code, onClose }: { name: string; code: string; onClose: () => void }) {
+  const link = `${location.origin}/join/${code}`
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+  const download = () => {
+    const url = URL.createObjectURL(new Blob([qrSvg(link)], { type: 'image/svg+xml' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `gifto-${code}.svg`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+  return (
+    <div className="qr-bg" onClick={onClose} role="dialog" aria-modal="true" aria-label={tr('QR-код группы', 'Топтың QR-коды', 'Group QR code')}>
+      <div className="qr-card" onClick={(e) => e.stopPropagation()}>
+        <div className="qr-title">{name}</div>
+        <QrCode text={link} size={300} label={tr('QR-код для вступления в группу', 'Топқа қосылу QR-коды', 'QR code to join the group')} />
+        <div className="qr-hint">{tr('Наведите камеру телефона, чтобы вступить', 'Қосылу үшін телефон камерасын бағыттаңыз', 'Point your phone camera to join')}</div>
+        <div className="qr-code-line">
+          {tr('или введите код', 'немесе кодты енгізіңіз', 'or enter the code')} <b>{code}</b>
+        </div>
+        <div className="qr-link">{link.replace(/^https?:\/\//, '')}</div>
+        <div className="qr-actions">
+          <button className="btn ghost" onClick={download}>
+            {tr('Скачать для слайда', 'Слайдқа жүктеу', 'Download for slides')}
+          </button>
+          <button className="btn" onClick={onClose} autoFocus>
+            {tr('Закрыть', 'Жабу', 'Close')}
+          </button>
+        </div>
+      </div>
     </div>
   )
 }

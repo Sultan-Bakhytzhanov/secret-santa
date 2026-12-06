@@ -24,6 +24,20 @@ type Ctx = { lang: ReturnType<typeof language>; user: User | null; setUser: (u: 
 const UserCtx = createContext<Ctx>({ lang: 'ru', user: null, setUser: () => {} })
 export const useUser = () => useContext(UserCtx)
 
+// Куда вернуть после входа: человек открыл приглашение (например, по QR) без аккаунта.
+// sessionStorage переживает переход на Google и Telegram и обратно
+const AFTER_LOGIN = 'gifto-after-login'
+export const takeAfterLogin = () => {
+  const p = sessionStorage.getItem(AFTER_LOGIN)
+  sessionStorage.removeItem(AFTER_LOGIN)
+  return p && p.startsWith('/join/') ? p : null
+}
+function ToAuth() {
+  const loc = useLocation()
+  if (loc.pathname.startsWith('/join/')) sessionStorage.setItem(AFTER_LOGIN, loc.pathname)
+  return <Navigate to="/auth" replace />
+}
+
 export default function App() {
   const lang = useLanguage()
   const [user, setUser] = useState<User | null>(null)
@@ -77,7 +91,7 @@ export default function App() {
         </div>
       </div>
     )
-  const need = (el: JSX.Element) => (user ? el : <Navigate to="/auth" replace />)
+  const need = (el: JSX.Element) => (user ? el : <ToAuth />)
 
   return (
     <CalendarContext.Provider value={calendar}>

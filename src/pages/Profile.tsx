@@ -3,7 +3,7 @@ import { translate, locale } from '../language'
 import { useState, useEffect } from 'react'
 import { tr } from '../language'
 import { Link, useNavigate } from 'react-router-dom'
-import { api, token, type User, type Group } from '../api'
+import { api, token, type User } from '../api'
 import { useUser } from '../App'
 import { Avatar, AVATAR_KEYS, Icon, ICONS, TabBar } from '../components/ui'
 
@@ -103,12 +103,6 @@ export default function Profile() {
       </button>
     </div>
   )
-  const [rooms, setRooms] = useState<(Group & { recipientName: string | null })[]>([])
-  useEffect(() => {
-    api<(Group & { recipientName: string | null })[]>('/groups')
-      .then(setRooms)
-      .catch(() => {})
-  }, [])
   if (!user) return null
 
   const patch = async (body: Partial<User>) => {
@@ -346,23 +340,6 @@ export default function Profile() {
             </div>
             <span aria-hidden="true">›</span>
           </Link>
-          {rooms
-            .filter((g) => g.recipientName)
-            .map((g) => (
-              <Link key={g.id} className="row wishlist-link profile-menu-row" to={'/g/' + g.id}>
-                <span className="profile-action-icon">
-                  <Icon d={ICONS.users} />
-                </span>
-                <span className="grow">
-                  <strong>{g.name}</strong>
-                  <span className="muted small">
-                    {translate('Мой получатель: ')}
-                    {g.recipientName}
-                  </span>
-                </span>
-                ›
-              </Link>
-            ))}
           <Link className="row wishlist-link profile-menu-row" to="/notifications">
             <span className="profile-action-icon">
               <Icon d={ICONS.bell} />

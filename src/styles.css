@@ -5438,3 +5438,109 @@ html {
   gap: 8px;
   text-decoration: none;
 }
+
+/* QR-приглашение в группу: большой и контрастный, чтобы читался с проектора */
+.qr-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(20, 20, 17, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.qr-card {
+  background: #fffdf7;
+  color: #1a1a17;
+  border-radius: 20px;
+  padding: 22px 22px 18px;
+  width: min(380px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+}
+.qr-title {
+  font-family: var(--display);
+  font-size: 22px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.qr-code {
+  width: min(300px, 72vw);
+  height: auto;
+  aspect-ratio: 1;
+  display: block;
+  border-radius: 8px;
+  image-rendering: pixelated;
+}
+.qr-hint {
+  font-size: 15px;
+  font-weight: 600;
+}
+.qr-code-line {
+  font-size: 14px;
+  color: #5b574c;
+}
+.qr-code-line b {
+  font-family: var(--display);
+  font-size: 18px;
+  letter-spacing: 0.08em;
+  color: #b3261e;
+}
+.qr-link {
+  font-size: 12px;
+  color: #77725f;
+  overflow-wrap: anywhere;
+}
+.qr-actions {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  margin-top: 4px;
+}
+.qr-actions .btn {
+  flex: 1;
+  min-height: 44px;
+}
+.qr-card .btn.ghost {
+  color: #1a1a17;
+  border-color: #1a1a17;
+  background: transparent;
+}
+.invite-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.invite-card > div:first-child {
+  flex: 1 1 120px;
+}
+.invite-actions {
+  display: flex;
+  gap: 8px;
+  flex: 1 1 220px;
+}
+.invite-actions .btn {
+  flex: 1;
+  min-height: 44px;
+  font-size: 15px;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+.qr-card .btn {
+  background: #b3261e;
+  color: #fff;
+  border: 2px solid #b3261e;
+}
+.qr-card .btn.ghost {
+  background: transparent;
+  color: #1a1a17;
+  border-color: #1a1a17;
+}
